@@ -1823,9 +1823,22 @@
         return;
       }
       user.pin = val;
-      saveState(true);
+      user.updatedAt = Date.now();
+      saveState(true, true);
       document.getElementById('myNewPinInput').value = '';
       showToast('Đã đổi mã PIN cá nhân thành công!', 'success');
+    };
+
+    window.saveSheetsUrlFromModal = function() {
+      if (!getPermissions().isManager) return;
+      const inp = document.getElementById('sheetsScriptUrlInput');
+      if (!inp) return;
+      const url = inp.value.trim();
+      state.sheets.scriptUrl = url || DEFAULT_SHEETS_WEB_APP_URL;
+      state.sheets.hasCloudSynced = false;
+      saveSheetsSettings();
+      showToast('Đã lưu Apps Script Web App URL!', 'success');
+      pullFromSheetsNow(false);
     };
 
     window.openStaffEditModal = function(staffId = '') {
@@ -1834,59 +1847,59 @@
       const st = isEdit ? state.staff.find(s => s.id === staffId) : null;
 
       openModal(`
-        <div class="p-5 space-y-3.5">
+        <div class="p-5 space-y-3.5 overflow-y-auto">
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-extrabold text-slate-900">${isEdit ? 'Sửa thông tin & quyền nhân sự' : 'Thêm nhân sự mới'}</h3>
+            <h3 class="text-base font-extrabold text-slate-900">${isEdit ? 'Sửa Thông Tin Nhân Sự' : 'Thêm Nhân Sự Mới'}</h3>
             <button onclick="openToolsModal()" class="p-1.5 rounded-lg bg-slate-100 text-slate-500">✕</button>
           </div>
 
           <div>
             <label class="block text-[11px] font-bold text-slate-600 mb-1">Họ và tên *</label>
-            <input id="staffFormName" type="text" value="${escapeHtml(st?.name || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+            <input id="staffEditName" type="text" value="${escapeHtml(st?.name || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
           </div>
 
-          <div class="grid grid-cols-2 gap-2.5">
+          <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="block text-[11px] font-bold text-slate-600 mb-1">Vai trò phân quyền</label>
-              <select id="staffFormRole" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
-                ${ROLES_LIST.map(r => `<option value="${r}" ${st?.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+              <select id="staffEditRole" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+                ${ROLES_LIST.map(r => `<option value="${escapeHtml(r)}" ${st?.role === r ? 'selected' : ''}>${escapeHtml(r)}</option>`).join('')}
               </select>
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-600 mb-1">Mã PIN đăng nhập</label>
-              <input id="staffFormPin" type="text" value="${escapeHtml(st?.pin || '1234')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+              <input id="staffEditPin" type="text" maxlength="12" value="${escapeHtml(st?.pin || '1234')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
             </div>
           </div>
 
           <div>
             <label class="block text-[11px] font-bold text-slate-600 mb-1">Email</label>
-            <input id="staffFormEmail" type="email" value="${escapeHtml(st?.email || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input id="staffEditEmail" type="email" value="${escapeHtml(st?.email || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           </div>
 
-          <div class="flex gap-2 pt-2">
+          <div class="flex gap-2 pt-1">
             <button onclick="openToolsModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Quay lại</button>
-            <button onclick="saveStaffForm('${escapeHtml(staffId)}')" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">Lưu nhân sự</button>
+            <button onclick="saveStaffEdit('${escapeHtml(staffId)}')" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">Lưu nhân sự</button>
           </div>
         </div>
       `);
     };
 
-    window.saveStaffForm = function(staffId) {
+    window.saveStaffEdit = function(staffId) {
       if (!getPermissions().canManageStaff) return;
-      const name = (document.getElementById('staffFormName')?.value || '').trim();
-      const role = document.getElementById('staffFormRole')?.value || 'Nhân viên';
-      const pin = (document.getElementById('staffFormPin')?.value || '').trim() || '1234';
-      const email = (document.getElementById('staffFormEmail')?.value || '').trim();
+      const name = (document.getElementById('staffEditName')?.value || '').trim();
+      const role = document.getElementById('staffEditRole')?.value || 'Nhân viên';
+      const pin = (document.getElementById('staffEditPin')?.value || '1234').trim();
+      const email = (document.getElementById('staffEditEmail')?.value || '').trim();
 
-      if (!name) {
-        showToast('Vui lòng nhập họ tên nhân sự!', 'error');
+      if (!name || pin.length < 4) {
+        showToast('Vui lòng nhập tên và mã PIN tối thiểu 4 ký tự!', 'error');
         return;
       }
 
       if (staffId) {
         const idx = state.staff.findIndex(s => s.id === staffId);
         if (idx !== -1) {
-          state.staff[idx] = { ...state.staff[idx], name, role, pin, email };
+          state.staff[idx] = { ...state.staff[idx], name, role, pin, email, updatedAt: Date.now() };
         }
       } else {
         state.staff.push({
@@ -1895,11 +1908,12 @@
           role,
           pin,
           email,
-          active: true
+          active: true,
+          updatedAt: Date.now()
         });
       }
 
-      saveState(true);
+      saveState(true, true);
       updateHeaderOperatorUI();
       applyRolePermissionsUI();
       openToolsModal();
@@ -1907,65 +1921,64 @@
     };
 
     // =========================================================================
-    // 11. ĐỒNG BỘ GOOGLE SHEETS (ƯU TIÊN LẤY TỪ SHEETS TRƯỚC)
+    // 11. ĐỒNG BỘ HAI CHIỀU VỚI GOOGLE SHEETS
     // =========================================================================
-    function updateSyncStatusUI(forcedState = '') {
-      const el = document.getElementById('syncStatusText');
-      if (!el) return;
-      if (forcedState === 'syncing') {
-        el.textContent = 'Đang đồng bộ Sheets...';
-        el.className = 'text-[10px] text-amber-400 truncate';
+    function updateSyncStatusUI(mode = '') {
+      const statusEl = document.getElementById('syncStatusText');
+      if (!statusEl) return;
+      if (!state.sheets.scriptUrl) {
+        statusEl.textContent = 'Chế độ cục bộ';
+        statusEl.className = 'text-[10px] text-slate-400 truncate';
         return;
       }
-      if (!state.sheets.scriptUrl) {
-        el.textContent = 'Chế độ cục bộ';
-        el.className = 'text-[10px] text-slate-400 truncate';
+      if (mode === 'syncing') {
+        statusEl.textContent = 'Đang đồng bộ Sheets...';
+        statusEl.className = 'text-[10px] text-amber-400 truncate font-semibold';
         return;
       }
       if (state.sheets.lastError) {
-        el.textContent = 'Lỗi kết nối Sheets';
-        el.className = 'text-[10px] text-rose-400 truncate';
+        statusEl.textContent = `Cảnh báo đồng bộ${state.sheets.pendingSync ? ' (Chờ gửi)' : ''}`;
+        statusEl.className = 'text-[10px] text-rose-400 truncate font-semibold';
         return;
       }
       if (state.sheets.pendingSync) {
-        el.textContent = 'Chờ gửi lên Sheets...';
-        el.className = 'text-[10px] text-amber-300 truncate';
+        statusEl.textContent = 'Đang chờ gửi lên Sheets...';
+        statusEl.className = 'text-[10px] text-amber-400 truncate';
         return;
       }
-      el.textContent = state.sheets.lastSyncedAt
+      statusEl.textContent = state.sheets.lastSyncedAt
         ? `Đã đồng bộ Sheets • ${state.sheets.lastSyncedAt}`
-        : 'Sẵn sàng đồng bộ Sheets';
-      el.className = 'text-[10px] text-emerald-400 truncate';
+        : 'Đã kết nối Google Sheets';
+      statusEl.className = 'text-[10px] text-emerald-400 truncate';
     }
-
-    window.saveSheetsUrlFromModal = async function() {
-      if (!getPermissions().isManager) {
-        showToast('Chỉ Quản lý mới có quyền thay đổi URL Google Sheets!', 'error');
-        return;
-      }
-      const url = (document.getElementById('sheetsScriptUrlInput')?.value || '').trim();
-      const urlChanged = url !== state.sheets.scriptUrl;
-      state.sheets.scriptUrl = url;
-      state.sheets.lastError = '';
-      if (urlChanged) {
-        state.sheets.hasCloudSynced = false;
-        state.sheets.pendingSync = false;
-      }
-      saveSheetsSettings();
-      if (url) {
-        showToast('Đang tải dữ liệu hiện có từ Google Sheets về trước...', 'info');
-        await pullFromSheetsNow(false);
-      } else {
-        showToast('Đã chuyển về chế độ cục bộ', 'success');
-      }
-    };
 
     function pushToSheetsDebounced() {
       if (!state.sheets.scriptUrl) return;
       clearTimeout(syncDebounceTimer);
       syncDebounceTimer = setTimeout(() => {
         syncTwoWayNow(true);
-      }, 1200);
+      }, 600);
+    }
+
+    function mergeClientRecords(serverList, localList) {
+      const map = new Map();
+      (serverList || []).forEach(item => {
+        if (item && item.id) map.set(item.id, item);
+      });
+      (localList || []).forEach(item => {
+        if (!item || !item.id) return;
+        const srv = map.get(item.id);
+        if (!srv) {
+          map.set(item.id, item);
+        } else {
+          const localTs = Number(item.updatedAt || 0);
+          const srvTs = Number(srv.updatedAt || 0);
+          if (localTs > srvTs) {
+            map.set(item.id, { ...srv, ...item });
+          }
+        }
+      });
+      return Array.from(map.values());
     }
 
     window.pullFromSheetsNow = async function(silent = false) {
@@ -1974,6 +1987,11 @@
         return false;
       }
       if (isSyncingNow) return false;
+      // Nếu đang có thay đổi cục bộ chưa đẩy lên xong thì ưu tiên đẩy lên trước để không bị kéo bản cũ về đè
+      if (state.sheets.pendingSync) {
+        await syncTwoWayNow(silent);
+        return true;
+      }
       isSyncingNow = true;
       updateSyncStatusUI('syncing');
       try {
@@ -1992,25 +2010,19 @@
         if (!json.ok) throw new Error(json.error || 'Lỗi không xác định từ Apps Script');
 
         if (json.data) {
-          if (Array.isArray(json.data.devices) && json.data.devices.length) state.devices = json.data.devices;
-          if (Array.isArray(json.data.staff) && json.data.staff.length) state.staff = json.data.staff;
+          if (Array.isArray(json.data.devices) && json.data.devices.length) {
+            state.devices = mergeClientRecords(json.data.devices, state.devices);
+          }
+          if (Array.isArray(json.data.staff) && json.data.staff.length) {
+            state.staff = mergeClientRecords(json.data.staff, state.staff);
+          }
           if (Array.isArray(json.data.shows)) {
-            const localPendingShows = state.sheets.pendingSync ? state.shows : [];
-            const mergedMap = new Map();
-            json.data.shows.forEach(s => mergedMap.set(s.id, s));
-            localPendingShows.forEach(s => {
-              if (!mergedMap.has(s.id)) mergedMap.set(s.id, s);
-            });
-            state.shows = Array.from(mergedMap.values());
+            state.shows = mergeClientRecords(json.data.shows, state.shows);
+            state.shows.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
           }
           if (Array.isArray(json.data.damages)) {
-            const localPendingDamages = state.sheets.pendingSync ? state.damages : [];
-            const dmgMap = new Map();
-            json.data.damages.forEach(d => dmgMap.set(d.id, d));
-            localPendingDamages.forEach(d => {
-              if (!dmgMap.has(d.id)) dmgMap.set(d.id, d);
-            });
-            state.damages = Array.from(dmgMap.values());
+            state.damages = mergeClientRecords(json.data.damages, state.damages);
+            state.damages.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
           }
         }
 
