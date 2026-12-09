@@ -1,0 +1,2004 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kho SKMLED - Quản Lý Xuất Nhập Kho & Show</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .modal-backdrop {
+      background-color: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px);
+    }
+    @keyframes slideUp {
+      from { transform: translateY(16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up { animation: slideUp 0.2s ease-out forwards; }
+  </style>
+</head>
+<body class="pb-24 max-w-4xl mx-auto min-h-screen flex flex-col bg-slate-50">
+
+  <!-- MÀN HÌNH ĐĂNG NHẬP -->
+  <div id="loginScreen" class="fixed inset-0 z-50 bg-slate-950 flex flex-col justify-center items-center p-4 overflow-y-auto">
+    <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden animate-slide-up">
+      <div class="bg-black px-6 pt-7 pb-6 text-center border-b border-slate-800">
+        <div class="flex justify-center items-center mb-3">
+          <img src="Logo_2.svg" alt="SKM LED" class="h-10 object-contain" onerror="this.onerror=null; this.src='Logo.png'; this.onerror=function(){this.style.display='none'; document.getElementById('loginSvgFallback').classList.remove('hidden');};" />
+          <svg id="loginSvgFallback" class="hidden h-9 w-auto" viewBox="0 0 360 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M56 12H24C14.0589 12 6 20.0589 6 30C6 39.9411 14.0589 48 24 48H48L36 60H6L14 68H44L68 44L84 60H96L74 38L100 12H84L62 34V12L50 24V38H24C19.5817 38 16 34.4183 16 30C16 25.5817 19.5817 22 24 22H48L56 12Z" fill="white"/>
+            <path d="M98 36L116 54L142 22V60H154V12H138L116 39L105 28L98 36Z" fill="white"/>
+            <path d="M180 12H192V48H222V60H180V12Z" fill="white"/>
+            <path d="M232 12H280V23H244V31H276V41H244V49H280V60H232V12Z" fill="white"/>
+            <path d="M290 12H324C337.255 12 348 22.7452 348 36C348 49.2548 337.255 60 324 60H290V12ZM302 23V49H323C330.732 49 336 43.1797 336 36C336 28.8203 330.732 23 323 23H302Z" fill="white"/>
+          </svg>
+        </div>
+        <p class="text-xs font-semibold tracking-widest uppercase text-slate-400">Hệ Thống Quản Lý Kho Thiết Bị</p>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Tài khoản nhân sự</label>
+          <select id="loginUserSelect" class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-slate-50 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Mã PIN cá nhân</label>
+          <input id="loginPinInput" type="password" inputmode="numeric" maxlength="12" placeholder="Nhập mã PIN..." onkeydown="if(event.key==='Enter') handleLogin()" class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-slate-50 text-base font-bold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <p id="loginErrorMsg" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+        <button onclick="handleLogin()" class="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-bold text-sm shadow-md transition">
+          Đăng nhập vào kho
+        </button>
+
+        <div class="pt-2 border-t border-slate-100 flex items-center justify-center text-xs">
+          <span id="loginSheetsStatus" class="text-slate-500 font-medium">Chế độ cục bộ</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER CỐ ĐỊNH -->
+  <header class="sticky top-0 z-30 bg-black text-white shadow-md">
+    <div class="px-4 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <img src="Logo_2.svg" alt="SKM LED" class="h-6 object-contain shrink-0" onerror="this.onerror=null; this.src='Logo.png'; this.onerror=function(){this.style.display='none'; document.getElementById('headerSvgFallback').classList.remove('hidden');};" />
+        <svg id="headerSvgFallback" class="hidden h-6 w-auto shrink-0" viewBox="0 0 360 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M56 12H24C14.0589 12 6 20.0589 6 30C6 39.9411 14.0589 48 24 48H48L36 60H6L14 68H44L68 44L84 60H96L74 38L100 12H84L62 34V12L50 24V38H24C19.5817 38 16 34.4183 16 30C16 25.5817 19.5817 22 24 22H48L56 12Z" fill="white"/>
+          <path d="M98 36L116 54L142 22V60H154V12H138L116 39L105 28L98 36Z" fill="white"/>
+          <path d="M180 12H192V48H222V60H180V12Z" fill="white"/>
+          <path d="M232 12H280V23H244V31H276V41H244V49H280V60H232V12Z" fill="white"/>
+          <path d="M290 12H324C337.255 12 348 22.7452 348 36C348 49.2548 337.255 60 324 60H290V12ZM302 23V49H323C330.732 49 336 43.1797 336 36C336 28.8203 330.732 23 323 23H302Z" fill="white"/>
+        </svg>
+        <div class="h-4 w-[1px] bg-slate-700 shrink-0"></div>
+        <div class="min-w-0">
+          <div id="headerOperatorBadge" class="text-xs font-bold text-white truncate">Chưa đăng nhập</div>
+          <div id="syncStatusText" class="text-[10px] text-slate-400 truncate">Chế độ cục bộ</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button onclick="syncTwoWayNow(false)" id="syncNowBtn" title="Đồng bộ Google Sheets" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-400 flex items-center gap-1 border border-slate-700">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span class="hidden sm:inline">Đồng bộ</span>
+        </button>
+        <button onclick="openToolsModal()" title="Cài đặt & Phân quyền" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        </button>
+        <button onclick="handleLogout()" title="Đăng xuất" class="p-2 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400 border border-slate-700">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- NỘI DUNG CHÍNH -->
+  <main class="flex-1 px-4 pt-4">
+
+    <!-- TAB 1: KHO ĐỒ -->
+    <section id="tab-inventory" class="space-y-3.5">
+      <!-- Thống kê nhanh -->
+      <div class="grid grid-cols-4 gap-2" id="inventoryStats"></div>
+
+      <!-- Thanh tìm kiếm + Quét QR + Thêm SP -->
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1 min-w-0">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          <input id="deviceSearchInput" oninput="renderDevices()" type="text" placeholder="Tìm tên, mã DEV, thông số..." class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <button onclick="openQrScannerModal('inventory')" class="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+          <span>Quét QR</span>
+        </button>
+        <button id="btnAddNewDevice" onclick="openDeviceFormModal()" class="px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 shadow-sm">
+          + Thêm SP
+        </button>
+      </div>
+
+      <!-- Bộ lọc nhóm thiết bị -->
+      <div id="categoryFilterBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+
+      <!-- Danh sách thiết bị -->
+      <div id="devicesList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 2: XUẤT / NHẬP SHOW -->
+    <section id="tab-shows" class="hidden space-y-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Phiếu Xuất / Nhập Show</h2>
+          <p class="text-xs text-slate-500">Theo dõi thiết bị đi show, show dự kiến và kiểm đếm trả kho</p>
+        </div>
+        <button id="btnCreateShow" onclick="openCreateShowModal()" class="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm shrink-0">
+          + Tạo phiếu show
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="showFilterBar">
+        <button onclick="setShowFilter('ALL')" data-filter="ALL" class="show-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">Tất cả</button>
+        <button onclick="setShowFilter('PLANNED')" data-filter="PLANNED" class="show-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200">Show dự kiến</button>
+        <button onclick="setShowFilter('ACTIVE')" data-filter="ACTIVE" class="show-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200">Đang đi show / Về 1 phần</button>
+        <button onclick="setShowFilter('DONE')" data-filter="DONE" class="show-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200">Đã trả đủ</button>
+      </div>
+
+      <div id="showsList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 3: KIỂM KÊ KHO -->
+    <section id="tab-audit" class="hidden space-y-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Kiểm Kê Tồn Kho Thực Tế</h2>
+          <p class="text-xs text-slate-500">Đối chiếu số lượng thực tế tại kho với số liệu hệ thống</p>
+        </div>
+        <button id="btnSaveAudit" onclick="applyAuditAdjustments()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm shrink-0">
+          Cập nhật tồn kho
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input id="auditSearchInput" oninput="renderAuditItems()" type="text" placeholder="Tìm thiết bị kiểm kê..." class="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        <select id="auditCategoryFilter" onchange="renderAuditItems()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"></select>
+      </div>
+
+      <div id="auditItemsList" class="space-y-2"></div>
+    </section>
+
+    <!-- TAB 4: BÁO HỎNG -->
+    <section id="tab-damages" class="hidden space-y-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Thiết Bị Báo Hỏng & Bảo Trì</h2>
+          <p class="text-xs text-slate-500">Ghi nhận thiết bị hư hỏng phát sinh từ show và theo dõi sửa chữa</p>
+        </div>
+        <button onclick="openCreateDamageModal()" class="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm shrink-0">
+          + Báo hỏng mới
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button onclick="setDamageFilter('ACTIVE')" data-dfilter="ACTIVE" class="dmg-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">Đang chờ / Đang sửa</button>
+        <button onclick="setDamageFilter('FIXED')" data-dfilter="FIXED" class="dmg-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200">Đã sửa xong</button>
+        <button onclick="setDamageFilter('ALL')" data-dfilter="ALL" class="dmg-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200">Tất cả</button>
+      </div>
+
+      <div id="damagesList" class="space-y-2.5"></div>
+    </section>
+  </main>
+
+  <!-- THANH ĐIỀU HƯỚNG DƯỚI CÙNG -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 max-w-4xl mx-auto shadow-lg">
+    <div class="grid grid-cols-4 h-16">
+      <button onclick="switchTab('inventory')" data-tab="inventory" class="nav-btn flex flex-col items-center justify-center gap-1 text-blue-600 font-bold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+        <span class="text-[11px]">Kho đồ</span>
+      </button>
+      <button onclick="switchTab('shows')" data-tab="shows" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+        <span class="text-[11px]">Xuất/Nhập</span>
+      </button>
+      <button onclick="switchTab('audit')" data-tab="audit" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+        <span class="text-[11px]">Kiểm kê</span>
+      </button>
+      <button onclick="switchTab('damages')" data-tab="damages" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 font-medium relative">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        <span class="text-[11px]">Báo hỏng</span>
+        <span id="navDamageBadge" class="hidden absolute top-2 right-5 px-1.5 py-0.2 bg-rose-600 text-white text-[9px] font-extrabold rounded-full">0</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MODAL DÙNG CHUNG -->
+  <div id="globalModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="globalModalCard" class="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden animate-slide-up"></div>
+  </div>
+
+  <!-- TOAST THÔNG BÁO -->
+  <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+
+  <script>
+    // =========================================================================
+    // 1. DỮ LIỆU GỐC 70 THIẾT BỊ SKMLED & DANH SÁCH NHÂN SỰ
+    // =========================================================================
+    const INITIAL_DEVICES = [
+      { id: 'DEV001', qr: 'SKM-DEV-001', name: 'Cabinet P3.91 Outdoor (500x1000)', category: 'Màn hình LED', spec: '500x1000mm, nhôm đúc', unit: 'Tấm', totalQty: 120 },
+      { id: 'DEV002', qr: 'SKM-DEV-002', name: 'Cabinet P3.91 Outdoor (500x500)', category: 'Màn hình LED', spec: '500x500mm, nhôm đúc', unit: 'Tấm', totalQty: 40 },
+      { id: 'DEV003', qr: 'SKM-DEV-003', name: 'Cabinet P3.91 Indoor (500x1000)', category: 'Màn hình LED', spec: '500x1000mm, Novastar', unit: 'Tấm', totalQty: 140 },
+      { id: 'DEV004', qr: 'SKM-DEV-004', name: 'Cabinet P3.91 Indoor (500x500)', category: 'Màn hình LED', spec: '500x500mm, Novastar', unit: 'Tấm', totalQty: 36 },
+      { id: 'DEV005', qr: 'SKM-DEV-005', name: 'Cabinet P4.81 Outdoor (500x1000)', category: 'Màn hình LED', spec: '500x1000mm, chống nước IP65', unit: 'Tấm', totalQty: 80 },
+      { id: 'DEV006', qr: 'SKM-DEV-006', name: 'Cabinet P2.97 Indoor (500x500)', category: 'Màn hình LED', spec: '500x500mm, tần số quét 3840Hz', unit: 'Tấm', totalQty: 60 },
+      { id: 'DEV007', qr: 'SKM-DEV-007', name: 'Cabinet P2.60 Indoor (500x500)', category: 'Màn hình LED', spec: '500x500mm, cao cấp', unit: 'Tấm', totalQty: 48 },
+      { id: 'DEV008', qr: 'SKM-DEV-008', name: 'Cabinet LED Cong P3.91 (500x1000)', category: 'Màn hình LED', spec: 'Khóa góc cong ±15 độ', unit: 'Tấm', totalQty: 24 },
+      { id: 'DEV009', qr: 'SKM-DEV-009', name: 'Cabinet LED Sàn P3.91 (500x500)', category: 'Màn hình LED', spec: 'Chịu lực 1.5 tấn/m2', unit: 'Tấm', totalQty: 32 },
+      { id: 'DEV010', qr: 'SKM-DEV-010', name: 'Module dự phòng P3.91 Outdoor', category: 'Màn hình LED', spec: '250x250mm', unit: 'Miếng', totalQty: 30 },
+      { id: 'DEV011', qr: 'SKM-DEV-011', name: 'Module dự phòng P3.91 Indoor', category: 'Màn hình LED', spec: '250x250mm', unit: 'Miếng', totalQty: 35 },
+      { id: 'DEV012', qr: 'SKM-DEV-012', name: 'Module dự phòng P4.81 Outdoor', category: 'Màn hình LED', spec: '250x250mm', unit: 'Miếng', totalQty: 20 },
+      { id: 'DEV013', qr: 'SKM-DEV-013', name: 'Module dự phòng P2.97 Indoor', category: 'Màn hình LED', spec: '250x250mm', unit: 'Miếng', totalQty: 20 },
+      { id: 'DEV014', qr: 'SKM-DEV-014', name: 'Bộ xử lý hình ảnh Novastar VX1000', category: 'Bộ xử lý & Điều khiển', spec: '10 cổng LAN, 6.5 triệu điểm ảnh', unit: 'Cái', totalQty: 4 },
+      { id: 'DEV015', qr: 'SKM-DEV-015', name: 'Bộ xử lý hình ảnh Novastar VX600', category: 'Bộ xử lý & Điều khiển', spec: '6 cổng LAN, 3.9 triệu điểm ảnh', unit: 'Cái', totalQty: 6 },
+      { id: 'DEV016', qr: 'SKM-DEV-016', name: 'Bộ xử lý hình ảnh Novastar VX4S', category: 'Bộ xử lý & Điều khiển', spec: '4 cổng LAN, 2.3 triệu điểm ảnh', unit: 'Cái', totalQty: 5 },
+      { id: 'DEV017', qr: 'SKM-DEV-017', name: 'Bộ xử lý hình ảnh Novastar MCTRL660', category: 'Bộ xử lý & Điều khiển', spec: 'Sending Box 4 cổng', unit: 'Cái', totalQty: 4 },
+      { id: 'DEV018', qr: 'SKM-DEV-018', name: 'Bộ chuyển đổi quang Fiber Novastar CVT10', category: 'Bộ xử lý & Điều khiển', spec: '10 cổng quang - 10 cổng LAN', unit: 'Cặp', totalQty: 4 },
+      { id: 'DEV019', qr: 'SKM-DEV-019', name: 'Bộ chuyển đổi quang Fiber CVT4K-S', category: 'Bộ xử lý & Điều khiển', spec: '4 cổng quang', unit: 'Cặp', totalQty: 3 },
+      { id: 'DEV020', qr: 'SKM-DEV-020', name: 'Card thu Novastar A5s Plus', category: 'Bộ xử lý & Điều khiển', spec: 'Dự phòng thay thế', unit: 'Cái', totalQty: 25 },
+      { id: 'DEV021', qr: 'SKM-DEV-021', name: 'Card thu Novastar MRV336', category: 'Bộ xử lý & Điều khiển', spec: 'Dự phòng thay thế', unit: 'Cái', totalQty: 20 },
+      { id: 'DEV022', qr: 'SKM-DEV-022', name: 'Switcher hình ảnh Roland V-1HD', category: 'Bộ xử lý & Điều khiển', spec: '4 in HDMI', unit: 'Cái', totalQty: 3 },
+      { id: 'DEV023', qr: 'SKM-DEV-023', name: 'Switcher hình ảnh Roland V-60HD', category: 'Bộ xử lý & Điều khiển', spec: 'SDI + HDMI', unit: 'Cái', totalQty: 2 },
+      { id: 'DEV024', qr: 'SKM-DEV-024', name: 'Bộ chia tín hiệu HDMI 1 ra 4', category: 'Bộ xử lý & Điều khiển', spec: '4K60Hz có nguồn', unit: 'Cái', totalQty: 8 },
+      { id: 'DEV025', qr: 'SKM-DEV-025', name: 'Bộ chuyển HDMI sang SDI / SDI sang HDMI', category: 'Bộ xử lý & Điều khiển', spec: 'Blackmagic / tương đương', unit: 'Cái', totalQty: 10 },
+      { id: 'DEV026', qr: 'SKM-DEV-026', name: 'Laptop điều khiển LED (Resolume / NovaLCT)', category: 'Bộ xử lý & Điều khiển', spec: 'Core i7, RTX, cài sẵn phần mềm', unit: 'Máy', totalQty: 4 },
+      { id: 'DEV027', qr: 'SKM-DEV-027', name: 'Tủ điện phân phối 3 pha 63A', category: 'Tủ điện & Cáp nguồn', spec: 'Chống giật, đồng hồ báo pha', unit: 'Tủ', totalQty: 4 },
+      { id: 'DEV028', qr: 'SKM-DEV-028', name: 'Tủ điện phân phối 3 pha 32A', category: 'Tủ điện & Cáp nguồn', spec: '6 line ra PowerCON', unit: 'Tủ', totalQty: 6 },
+      { id: 'DEV029', qr: 'SKM-DEV-029', name: 'Cáp nguồn tổng 3 pha 5x16mm (cuộn 30m)', category: 'Tủ điện & Cáp nguồn', spec: 'Đầu cos / công nghiệp', unit: 'Cuộn', totalQty: 4 },
+      { id: 'DEV030', qr: 'SKM-DEV-030', name: 'Cáp nguồn tổng 3 pha 5x10mm (cuộn 25m)', category: 'Tủ điện & Cáp nguồn', spec: 'Giắc công nghiệp 32A', unit: 'Cuộn', totalQty: 6 },
+      { id: 'DEV031', qr: 'SKM-DEV-031', name: 'Dây nguồn chính PowerCON xanh (10m)', category: 'Tủ điện & Cáp nguồn', spec: 'Lõi 3x2.5mm', unit: 'Sợi', totalQty: 60 },
+      { id: 'DEV032', qr: 'SKM-DEV-032', name: 'Dây nguồn chính PowerCON xanh (5m)', category: 'Tủ điện & Cáp nguồn', spec: 'Lõi 3x2.5mm', unit: 'Sợi', totalQty: 50 },
+      { id: 'DEV033', qr: 'SKM-DEV-033', name: 'Dây nguồn link Cabinet (1.2m)', category: 'Tủ điện & Cáp nguồn', spec: 'PowerCON xanh - trắng', unit: 'Sợi', totalQty: 450 },
+      { id: 'DEV034', qr: 'SKM-DEV-034', name: 'Dây nguồn link Cabinet (0.6m)', category: 'Tủ điện & Cáp nguồn', spec: 'PowerCON xanh - trắng', unit: 'Sợi', totalQty: 150 },
+      { id: 'DEV035', qr: 'SKM-DEV-035', name: 'Nguồn tổ ong 5V 40A dự phòng', category: 'Tủ điện & Cáp nguồn', spec: 'Mỏng, lắp trong cabinet', unit: 'Cái', totalQty: 25 },
+      { id: 'DEV036', qr: 'SKM-DEV-036', name: 'Ổ cắm điện rulo 30m chống quá tải', category: 'Tủ điện & Cáp nguồn', spec: '4 lỗ cắm', unit: 'Cuộn', totalQty: 8 },
+      { id: 'DEV037', qr: 'SKM-DEV-037', name: 'Cáp mạng CAT6 chống nhiễu EtherCON (50m)', category: 'Cáp tín hiệu', spec: 'Cuộn rulo chuyên dụng', unit: 'Cuộn', totalQty: 8 },
+      { id: 'DEV038', qr: 'SKM-DEV-038', name: 'Cáp mạng CAT6 chống nhiễu EtherCON (20m)', category: 'Cáp tín hiệu', spec: 'Đầu khóa kim loại', unit: 'Sợi', totalQty: 20 },
+      { id: 'DEV039', qr: 'SKM-DEV-039', name: 'Cáp mạng CAT6 chống nhiễu EtherCON (10m)', category: 'Cáp tín hiệu', spec: 'Đầu khóa kim loại', unit: 'Sợi', totalQty: 40 },
+      { id: 'DEV040', qr: 'SKM-DEV-040', name: 'Cáp mạng link Cabinet (1.2m)', category: 'Cáp tín hiệu', spec: 'CAT6 / EtherCON', unit: 'Sợi', totalQty: 450 },
+      { id: 'DEV041', qr: 'SKM-DEV-041', name: 'Cáp mạng link Cabinet (0.6m)', category: 'Cáp tín hiệu', spec: 'CAT6 / EtherCON', unit: 'Sợi', totalQty: 150 },
+      { id: 'DEV042', qr: 'SKM-DEV-042', name: 'Cáp quang 4 lõi bọc thép (100m)', category: 'Cáp tín hiệu', spec: 'Cuộn rulo đầu LC/SC', unit: 'Cuộn', totalQty: 6 },
+      { id: 'DEV043', qr: 'SKM-DEV-043', name: 'Cáp HDMI bọc lưới chống nhiễu (20m)', category: 'Cáp tín hiệu', spec: 'Hỗ trợ 4K', unit: 'Sợi', totalQty: 10 },
+      { id: 'DEV044', qr: 'SKM-DEV-044', name: 'Cáp HDMI (5m)', category: 'Cáp tín hiệu', spec: 'Chuẩn 2.0', unit: 'Sợi', totalQty: 15 },
+      { id: 'DEV045', qr: 'SKM-DEV-045', name: 'Cáp SDI 3G/12G (50m)', category: 'Cáp tín hiệu', spec: 'Cuộn rulo đầu BNC', unit: 'Cuộn', totalQty: 4 },
+      { id: 'DEV046', qr: 'SKM-DEV-046', name: 'Khung Truss nhôm 300x300mm (dài 2m)', category: 'Khung Truss & Cơ khí', spec: 'Hợp kim nhôm dày 2mm', unit: 'Cây', totalQty: 40 },
+      { id: 'DEV047', qr: 'SKM-DEV-047', name: 'Khung Truss nhôm 300x300mm (dài 1m)', category: 'Khung Truss & Cơ khí', spec: 'Hợp kim nhôm dày 2mm', unit: 'Cây', totalQty: 20 },
+      { id: 'DEV048', qr: 'SKM-DEV-048', name: 'Khung Truss nhôm 400x400mm (dài 2m)', category: 'Khung Truss & Cơ khí', spec: 'Chịu tải nặng treo LED lớn', unit: 'Cây', totalQty: 24 },
+      { id: 'DEV049', qr: 'SKM-DEV-049', name: 'Chân đế khung Truss (Base Plate)', category: 'Khung Truss & Cơ khí', spec: 'Thép sơn tĩnh điện', unit: 'Cái', totalQty: 16 },
+      { id: 'DEV050', qr: 'SKM-DEV-050', name: 'Cục nối góc Truss 300x300 (Cube)', category: 'Khung Truss & Cơ khí', spec: '6 mặt bắt bulong', unit: 'Cái', totalQty: 16 },
+      { id: 'DEV051', qr: 'SKM-DEV-051', name: 'Thanh treo LED đơn 0.5m (Hanging Bar)', category: 'Khung Truss & Cơ khí', spec: 'Có ma ní & khóa nhanh', unit: 'Cái', totalQty: 60 },
+      { id: 'DEV052', qr: 'SKM-DEV-052', name: 'Thanh treo LED đôi 1m (Hanging Bar)', category: 'Khung Truss & Cơ khí', spec: 'Có ma ní & khóa nhanh', unit: 'Cái', totalQty: 40 },
+      { id: 'DEV053', qr: 'SKM-DEV-053', name: 'Chân chống lưng màn hình LED (Rear Support)', category: 'Khung Truss & Cơ khí', spec: 'Đặt đất không cần treo', unit: 'Bộ', totalQty: 50 },
+      { id: 'DEV054', qr: 'SKM-DEV-054', name: 'Cùm xoay / Cùm đơn treo Truss', category: 'Khung Truss & Cơ khí', spec: 'Chịu tải 500kg', unit: 'Cái', totalQty: 120 },
+      { id: 'DEV055', qr: 'SKM-DEV-055', name: 'Pa lăng xích kéo tay 1 tấn (dây 6m)', category: 'Khung Truss & Cơ khí', spec: 'Nitto / Vital', unit: 'Bộ', totalQty: 12 },
+      { id: 'DEV056', qr: 'SKM-DEV-056', name: 'Pa lăng điện 1 tấn (xích 12m)', category: 'Khung Truss & Cơ khí', spec: 'Kèm tủ điều khiển', unit: 'Bộ', totalQty: 6 },
+      { id: 'DEV057', qr: 'SKM-DEV-057', name: 'Máng Heo bảo vệ dây cáp 2 rãnh', category: 'Phụ kiện & Dụng cụ', spec: 'Cao su chịu lực xe tải qua', unit: 'Cái', totalQty: 50 },
+      { id: 'DEV058', qr: 'SKM-DEV-058', name: 'Thùng Flightcase đựng Cabinet (loại 8 tấm)', category: 'Phụ kiện & Dụng cụ', spec: 'Có bánh xe khóa hãm', unit: 'Thùng', totalQty: 45 },
+      { id: 'DEV059', qr: 'SKM-DEV-059', name: 'Thùng Flightcase đựng Cabinet (loại 6 tấm)', category: 'Phụ kiện & Dụng cụ', spec: 'Có bánh xe khóa hãm', unit: 'Thùng', totalQty: 30 },
+      { id: 'DEV060', qr: 'SKM-DEV-060', name: 'Thùng Flightcase đựng dây & phụ kiện', category: 'Phụ kiện & Dụng cụ', spec: 'Ngăn chia tiện dụng', unit: 'Thùng', totalQty: 15 },
+      { id: 'DEV061', qr: 'SKM-DEV-061', name: 'Rack máy 12U chứa bộ xử lý & tủ điện', category: 'Phụ kiện & Dụng cụ', spec: 'Chống sốc, có nắp trước sau', unit: 'Tủ', totalQty: 6 },
+      { id: 'DEV062', qr: 'SKM-DEV-062', name: 'Thang nhôm chữ A cao 3m', category: 'Phụ kiện & Dụng cụ', spec: 'Gấp gọn', unit: 'Cái', totalQty: 6 },
+      { id: 'DEV063', qr: 'SKM-DEV-063', name: 'Bộ đàm liên lạc nội bộ', category: 'Phụ kiện & Dụng cụ', spec: 'Kèm đế sạc & tai nghe', unit: 'Cái', totalQty: 12 },
+      { id: 'DEV064', qr: 'SKM-DEV-064', name: 'Túi đồ nghề kỹ thuật (Cờ lê, lục giác, tua vít)', category: 'Phụ kiện & Dụng cụ', spec: 'Đầy đủ dụng cụ lắp đặt', unit: 'Túi', totalQty: 8 },
+      { id: 'DEV065', qr: 'SKM-DEV-065', name: 'Máy bắn vít / khoan pin cầm tay', category: 'Phụ kiện & Dụng cụ', spec: '2 pin + 1 sạc', unit: 'Bộ', totalQty: 6 },
+      { id: 'DEV066', qr: 'SKM-DEV-066', name: 'Dây đai an toàn toàn thân', category: 'Phụ kiện & Dụng cụ', spec: '2 móc lớn bảo hộ trên cao', unit: 'Bộ', totalQty: 10 },
+      { id: 'DEV067', qr: 'SKM-DEV-067', name: 'Bạt phủ chống mưa màn hình LED (6x4m)', category: 'Phụ kiện & Dụng cụ', spec: 'Bạt dày 2 da có khoen', unit: 'Tấm', totalQty: 8 },
+      { id: 'DEV068', qr: 'SKM-DEV-068', name: 'Bao cát dằn chân khung Truss (25kg)', category: 'Phụ kiện & Dụng cụ', spec: 'Vải bạt có quai xách', unit: 'Bao', totalQty: 40 },
+      { id: 'DEV069', qr: 'SKM-DEV-069', name: 'Dây tăng đơ chằng néo khung (5m)', category: 'Phụ kiện & Dụng cụ', spec: 'Bản 5cm chịu lực 2 tấn', unit: 'Sợi', totalQty: 30 },
+      { id: 'DEV070', qr: 'SKM-DEV-070', name: 'Băng keo điện / Băng keo vải đen bản lớn', category: 'Phụ kiện & Dụng cụ', spec: 'Cuộn dán dây sân khấu', unit: 'Cuộn', totalQty: 50 }
+    ];
+
+    const INITIAL_STAFF = [
+      { id: 'USR-01', name: 'Anh Phong', role: 'Quản lý', email: 'phong@skmled.vn', pin: '2811', active: true },
+      { id: 'USR-02', name: 'Minh Thủ Kho', role: 'Thủ kho', email: 'kho@skmled.vn', pin: '1234', active: true },
+      { id: 'USR-03', name: 'Tuấn Trưởng Nhóm', role: 'Nhóm trưởng', email: 'tuan@skmled.vn', pin: '1234', active: true },
+      { id: 'USR-04', name: 'Hùng Kỹ Thuật', role: 'Kỹ thuật', email: 'hung@skmled.vn', pin: '1234', active: true },
+      { id: 'USR-05', name: 'Nam Kỹ Thuật', role: 'Kỹ thuật', email: 'nam@skmled.vn', pin: '1234', active: true },
+      { id: 'USR-06', name: 'Dũng Bảo Trì', role: 'Bảo trì', email: 'dung@skmled.vn', pin: '1234', active: true },
+      { id: 'USR-07', name: 'Hoàng Nhân Viên', role: 'Nhân viên', email: 'hoang@skmled.vn', pin: '1234', active: true },
+      { id: 'USR-08', name: 'Khánh Nhân Viên', role: 'Nhân viên', email: 'khanh@skmled.vn', pin: '1234', active: true },
+      { id: 'USR-09', name: 'Long Nhân Viên', role: 'Nhân viên', email: 'long@skmled.vn', pin: '1234', active: true },
+      { id: 'USR-10', name: 'Quân Nhân Viên', role: 'Nhân viên', email: 'quan@skmled.vn', pin: '1234', active: true }
+    ];
+
+    // Trống hoàn toàn để bắt đầu chạy thực tế
+    const INITIAL_DAMAGES = [];
+
+    const ROLES_LIST = ['Quản lý', 'Thủ kho', 'Nhóm trưởng', 'Kỹ thuật', 'Bảo trì', 'Nhân viên'];
+
+    const STORAGE_KEY = 'SKMLED_WAREHOUSE_STATE_V2';
+    const SHEETS_CFG_KEY = 'SKMLED_SHEETS_CFG_V2';
+    const AUTH_SESSION_KEY = 'SKMLED_AUTH_USER_ID_V1';
+
+    let state = {
+      activeTab: 'inventory',
+      selectedCategory: 'Tất cả',
+      showFilter: 'ALL',
+      damageFilter: 'ACTIVE',
+      currentUserId: '',
+      devices: [],
+      staff: [],
+      shows: [],
+      damages: [],
+      auditDraft: {},
+      sheets: {
+        scriptUrl: '',
+        operatorName: '',
+        lastSyncedAt: '',
+        pendingSync: false,
+        hasCloudSynced: false,
+        lastError: ''
+      }
+    };
+
+    let draftShowItems = [];
+    let syncDebounceTimer = null;
+    let html5QrScannerInstance = null;
+
+    // =========================================================================
+    // 2. KHỞI TẠO & LƯU TRỮ DỮ LIỆU
+    // =========================================================================
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.devices = Array.isArray(parsed.devices) && parsed.devices.length ? parsed.devices : JSON.parse(JSON.stringify(INITIAL_DEVICES));
+          state.staff = Array.isArray(parsed.staff) && parsed.staff.length ? parsed.staff : JSON.parse(JSON.stringify(INITIAL_STAFF));
+          state.shows = Array.isArray(parsed.shows) ? parsed.shows : [];
+          state.damages = Array.isArray(parsed.damages) ? parsed.damages : JSON.parse(JSON.stringify(INITIAL_DAMAGES));
+        } else {
+          state.devices = JSON.parse(JSON.stringify(INITIAL_DEVICES));
+          state.staff = JSON.parse(JSON.stringify(INITIAL_STAFF));
+          state.shows = [];
+          state.damages = JSON.parse(JSON.stringify(INITIAL_DAMAGES));
+        }
+
+        const cfgRaw = localStorage.getItem(SHEETS_CFG_KEY);
+        if (cfgRaw) {
+          const cfg = JSON.parse(cfgRaw);
+          state.sheets = { ...state.sheets, ...cfg };
+          if (state.sheets.lastSyncedAt) {
+            state.sheets.hasCloudSynced = true;
+          }
+        }
+
+        const savedUserId = localStorage.getItem(AUTH_SESSION_KEY) || '';
+        const matchedUser = state.staff.find(s => s.id === savedUserId && s.active !== false);
+        if (matchedUser) {
+          state.currentUserId = matchedUser.id;
+          state.sheets.operatorName = matchedUser.name;
+        } else {
+          state.currentUserId = '';
+        }
+      } catch (e) {
+        state.devices = JSON.parse(JSON.stringify(INITIAL_DEVICES));
+        state.staff = JSON.parse(JSON.stringify(INITIAL_STAFF));
+        state.shows = [];
+        state.damages = JSON.parse(JSON.stringify(INITIAL_DAMAGES));
+        state.currentUserId = '';
+      }
+    }
+
+    function saveState(shouldPush = true) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          devices: state.devices,
+          staff: state.staff,
+          shows: state.shows,
+          damages: state.damages
+        }));
+      } catch (e) {
+        console.error('Lỗi lưu localStorage:', e);
+      }
+      if (shouldPush && state.sheets.scriptUrl) {
+        state.sheets.pendingSync = true;
+        saveSheetsSettings();
+        pushToSheetsDebounced();
+      }
+    }
+
+    function saveSheetsSettings() {
+      try {
+        localStorage.setItem(SHEETS_CFG_KEY, JSON.stringify(state.sheets));
+      } catch (e) {}
+      updateSyncStatusUI();
+    }
+
+    // =========================================================================
+    // 3. PHÂN QUYỀN & ĐĂNG NHẬP
+    // =========================================================================
+    function getCurrentUser() {
+      return state.staff.find(s => s.id === state.currentUserId) || null;
+    }
+
+    function getCurrentRole() {
+      const u = getCurrentUser();
+      return u ? u.role : 'Nhân viên';
+    }
+
+    function getPermissions() {
+      const role = getCurrentRole();
+      return {
+        isManager: role === 'Quản lý',
+        canEditMasterDevices: role === 'Quản lý',
+        canManageStaff: role === 'Quản lý',
+        canExportShow: ['Quản lý', 'Thủ kho', 'Nhóm trưởng', 'Kỹ thuật'].includes(role),
+        canReturnShow: ['Quản lý', 'Thủ kho'].includes(role),
+        canAudit: ['Quản lý', 'Thủ kho'].includes(role),
+        canManageDamages: ['Quản lý', 'Thủ kho', 'Bảo trì'].includes(role),
+        canReportDamageWithoutShow: role === 'Quản lý'
+      };
+    }
+
+    function renderLoginScreen() {
+      const screen = document.getElementById('loginScreen');
+      const user = getCurrentUser();
+      if (user) {
+        screen.classList.add('hidden');
+        return;
+      }
+      screen.classList.remove('hidden');
+
+      const sel = document.getElementById('loginUserSelect');
+      if (sel) {
+        const activeStaff = state.staff.filter(s => s.active !== false);
+        sel.innerHTML = activeStaff.map(s => `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.role)})</option>`).join('');
+      }
+
+      const statusEl = document.getElementById('loginSheetsStatus');
+      if (statusEl) {
+        statusEl.textContent = state.sheets.scriptUrl
+          ? (state.sheets.lastSyncedAt ? `Đã nối Sheets (${state.sheets.lastSyncedAt})` : 'Đã lưu URL Sheets')
+          : 'Chế độ cục bộ';
+      }
+    }
+
+    window.handleLogin = function() {
+      const sel = document.getElementById('loginUserSelect');
+      const pinInput = document.getElementById('loginPinInput');
+      const errEl = document.getElementById('loginErrorMsg');
+      if (!sel || !pinInput) return;
+
+      const user = state.staff.find(s => s.id === sel.value && s.active !== false);
+      const enteredPin = String(pinInput.value || '').trim();
+      const validPin = user ? String(user.pin || '1234').trim() : '';
+
+      if (!user || enteredPin !== validPin) {
+        if (errEl) {
+          errEl.textContent = 'Sai mã PIN! Vui lòng kiểm tra lại.';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+
+      if (errEl) errEl.classList.add('hidden');
+      pinInput.value = '';
+      state.currentUserId = user.id;
+      state.sheets.operatorName = user.name;
+      localStorage.setItem(AUTH_SESSION_KEY, user.id);
+      saveSheetsSettings();
+
+      renderLoginScreen();
+      updateHeaderOperatorUI();
+      applyRolePermissionsUI();
+      switchTab(state.activeTab);
+      showToast(`Xin chào ${user.name} (${user.role})`, 'success');
+    };
+
+    window.handleLogout = function() {
+      state.currentUserId = '';
+      localStorage.removeItem(AUTH_SESSION_KEY);
+      renderLoginScreen();
+    };
+
+    function updateHeaderOperatorUI() {
+      const user = getCurrentUser();
+      const el = document.getElementById('headerOperatorBadge');
+      if (!el) return;
+      if (!user) {
+        el.textContent = 'Chưa đăng nhập';
+        return;
+      }
+      el.innerHTML = `${escapeHtml(user.name)} <span class="px-1.5 py-0.5 rounded bg-blue-600 text-[10px] font-bold ml-1">${escapeHtml(user.role)}</span>`;
+    }
+
+    function applyRolePermissionsUI() {
+      const perms = getPermissions();
+      const btnAdd = document.getElementById('btnAddNewDevice');
+      if (btnAdd) btnAdd.classList.toggle('hidden', !perms.canEditMasterDevices);
+
+      const btnCreateShow = document.getElementById('btnCreateShow');
+      if (btnCreateShow) btnCreateShow.classList.toggle('hidden', !perms.canExportShow);
+
+      const btnAudit = document.getElementById('btnSaveAudit');
+      if (btnAudit) btnAudit.classList.toggle('hidden', !perms.canAudit);
+    }
+
+    // =========================================================================
+    // 4. TÍNH TOÁN TỒN KHO
+    // =========================================================================
+    function getDeviceStockStats(device) {
+      let outQty = 0;
+      state.shows.forEach(show => {
+        if (show.status === 'Đang đi show' || show.status === 'Về 1 phần') {
+          (show.items || []).forEach(it => {
+            if (it.deviceId === device.id) {
+              const missing = Math.max(0, Number(it.exportedQty || 0) - Number(it.returnedOkQty || 0) - Number(it.returnedDamagedQty || 0));
+              outQty += missing;
+            }
+          });
+        }
+      });
+
+      let damagedQty = 0;
+      state.damages.forEach(d => {
+        if (d.deviceId === device.id && (d.status === 'Chờ sửa' || d.status === 'Đang sửa')) {
+          damagedQty += Math.max(0, Number(d.qty || 0));
+        }
+      });
+
+      const totalQty = Math.max(0, Number(device.totalQty || 0));
+      const availableQty = Math.max(0, totalQty - outQty - damagedQty);
+      return { totalQty, outQty, damagedQty, availableQty };
+    }
+
+    function getActiveDamageCount() {
+      return state.damages.filter(d => d.status === 'Chờ sửa' || d.status === 'Đang sửa').length;
+    }
+
+    function updateNavBadges() {
+      const badge = document.getElementById('navDamageBadge');
+      const count = getActiveDamageCount();
+      if (badge) {
+        badge.textContent = count;
+        badge.classList.toggle('hidden', count === 0);
+      }
+    }
+
+    // =========================================================================
+    // 5. TAB 1: KHO ĐỒ
+    // =========================================================================
+    function renderInventoryStats() {
+      const container = document.getElementById('inventoryStats');
+      if (!container) return;
+
+      let totalUnits = 0, availUnits = 0, outUnits = 0, dmgUnits = 0;
+      state.devices.forEach(d => {
+        const st = getDeviceStockStats(d);
+        totalUnits += st.totalQty;
+        availUnits += st.availableQty;
+        outUnits += st.outQty;
+        dmgUnits += st.damagedQty;
+      });
+
+      container.innerHTML = `
+        <div class="bg-white p-2.5 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div class="text-[10px] font-bold text-slate-400 uppercase">Tổng tài sản</div>
+          <div class="text-base font-extrabold text-slate-900 mt-0.5">${totalUnits}</div>
+        </div>
+        <div class="bg-white p-2.5 rounded-2xl border border-emerald-200/80 shadow-sm">
+          <div class="text-[10px] font-bold text-emerald-600 uppercase">Còn tại kho</div>
+          <div class="text-base font-extrabold text-emerald-700 mt-0.5">${availUnits}</div>
+        </div>
+        <div class="bg-white p-2.5 rounded-2xl border border-amber-200/80 shadow-sm">
+          <div class="text-[10px] font-bold text-amber-600 uppercase">Đang đi show</div>
+          <div class="text-base font-extrabold text-amber-700 mt-0.5">${outUnits}</div>
+        </div>
+        <div class="bg-white p-2.5 rounded-2xl border border-rose-200/80 shadow-sm">
+          <div class="text-[10px] font-bold text-rose-600 uppercase">Đang hỏng</div>
+          <div class="text-base font-extrabold text-rose-700 mt-0.5">${dmgUnits}</div>
+        </div>
+      `;
+    }
+
+    function renderCategoryFilters() {
+      const bar = document.getElementById('categoryFilterBar');
+      if (!bar) return;
+      const cats = ['Tất cả', ...new Set(state.devices.map(d => d.category))];
+      bar.innerHTML = cats.map(cat => {
+        const active = state.selectedCategory === cat;
+        return `<button onclick="selectCategory('${escapeHtml(cat)}')" class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${active ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">${escapeHtml(cat)}</button>`;
+      }).join('');
+    }
+
+    window.selectCategory = function(cat) {
+      state.selectedCategory = cat;
+      renderCategoryFilters();
+      renderDevices();
+    };
+
+    function renderDevices() {
+      renderInventoryStats();
+      renderCategoryFilters();
+      updateNavBadges();
+
+      const listEl = document.getElementById('devicesList');
+      if (!listEl) return;
+
+      const keyword = (document.getElementById('deviceSearchInput')?.value || '').trim().toLowerCase();
+      const filtered = state.devices.filter(d => {
+        const matchCat = state.selectedCategory === 'Tất cả' || d.category === state.selectedCategory;
+        const matchKw = !keyword ||
+          d.name.toLowerCase().includes(keyword) ||
+          d.id.toLowerCase().includes(keyword) ||
+          (d.qr || '').toLowerCase().includes(keyword) ||
+          (d.spec || '').toLowerCase().includes(keyword) ||
+          (d.category || '').toLowerCase().includes(keyword);
+        return matchCat && matchKw;
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center border border-slate-200 text-sm text-slate-500">Không tìm thấy thiết bị phù hợp.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(dev => {
+        const st = getDeviceStockStats(dev);
+        const lowStock = st.availableQty === 0;
+        return `
+          <div onclick="openDeviceDetailModal('${dev.id}')" class="bg-white rounded-2xl p-3.5 border border-slate-200/90 shadow-sm hover:border-blue-400 active:scale-[0.995] transition cursor-pointer">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-extrabold">${escapeHtml(dev.id)}</span>
+                  <span class="text-[11px] font-semibold text-blue-600">${escapeHtml(dev.category)}</span>
+                </div>
+                <h3 class="text-sm font-bold text-slate-900 mt-1 leading-snug">${escapeHtml(dev.name)}</h3>
+                ${dev.spec ? `<p class="text-xs text-slate-500 mt-0.5 truncate">${escapeHtml(dev.spec)}</p>` : ''}
+              </div>
+              <div class="text-right shrink-0">
+                <div class="px-2.5 py-1 rounded-xl ${lowStock ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">
+                  <span class="text-xs font-extrabold">${st.availableQty}</span>
+                  <span class="text-[10px] font-semibold">/${st.totalQty} ${escapeHtml(dev.unit)}</span>
+                </div>
+                <div class="flex items-center justify-end gap-2 mt-1 text-[10px] font-semibold">
+                  ${st.outQty > 0 ? `<span class="text-amber-600">Show: ${st.outQty}</span>` : ''}
+                  ${st.damagedQty > 0 ? `<span class="text-rose-600">Hỏng: ${st.damagedQty}</span>` : ''}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.openDeviceDetailModal = function(deviceId) {
+      const dev = state.devices.find(d => d.id === deviceId);
+      if (!dev) return;
+      const st = getDeviceStockStats(dev);
+      const perms = getPermissions();
+      const qrCodeVal = dev.qr || `SKM-${dev.id}`;
+      const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(qrCodeVal)}`;
+
+      openModal(`
+        <div class="p-5 space-y-4 overflow-y-auto">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-extrabold">${escapeHtml(dev.id)}</span>
+              <h3 class="text-base font-extrabold text-slate-900 mt-1">${escapeHtml(dev.name)}</h3>
+              <p class="text-xs text-slate-500">${escapeHtml(dev.category)} ${dev.spec ? '• ' + escapeHtml(dev.spec) : ''}</p>
+            </div>
+            <button onclick="closeModal()" class="p-1.5 rounded-lg bg-slate-100 text-slate-500">✕</button>
+          </div>
+
+          <div class="grid grid-cols-4 gap-2 text-center">
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-[10px] text-slate-500 font-bold">TỔNG</div>
+              <div class="text-sm font-extrabold text-slate-900">${st.totalQty}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+              <div class="text-[10px] text-emerald-700 font-bold">TẠI KHO</div>
+              <div class="text-sm font-extrabold text-emerald-700">${st.availableQty}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+              <div class="text-[10px] text-amber-700 font-bold">ĐI SHOW</div>
+              <div class="text-sm font-extrabold text-amber-700">${st.outQty}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
+              <div class="text-[10px] text-rose-700 font-bold">HỎNG</div>
+              <div class="text-sm font-extrabold text-rose-700">${st.damagedQty}</div>
+            </div>
+          </div>
+
+          <!-- Tem QR thiết bị -->
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex items-center gap-3.5">
+            <img src="${qrImgUrl}" alt="QR ${escapeHtml(qrCodeVal)}" class="w-24 h-24 rounded-xl bg-white p-1.5 border border-slate-200 shrink-0" />
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="text-[11px] font-bold uppercase text-slate-400">Tem QR định danh thiết bị</div>
+              <div class="text-sm font-extrabold text-slate-900 font-mono truncate">${escapeHtml(qrCodeVal)}</div>
+              <p class="text-[11px] text-slate-500 leading-snug">In dán lên thùng Flightcase hoặc thiết bị để quét nhanh khi tìm đồ & xuất show.</p>
+            </div>
+          </div>
+
+          <div class="flex gap-2 pt-1">
+            ${perms.canEditMasterDevices ? `
+              <button onclick="openDeviceFormModal('${dev.id}')" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">Sửa mã / Thông tin SP</button>
+            ` : ''}
+            <button onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Đóng</button>
+          </div>
+        </div>
+      `);
+    };
+
+    window.openDeviceFormModal = function(deviceId = '') {
+      if (!getPermissions().canEditMasterDevices) {
+        showToast('Chỉ Quản lý mới có quyền thêm/sửa danh mục thiết bị!', 'error');
+        return;
+      }
+      const isEdit = Boolean(deviceId);
+      const dev = isEdit ? state.devices.find(d => d.id === deviceId) : null;
+      const nextNum = state.devices.length + 1;
+      const defaultId = isEdit ? dev.id : `DEV${String(nextNum).padStart(3, '0')}`;
+      const defaultQr = isEdit ? (dev.qr || `SKM-${dev.id}`) : `SKM-DEV-${String(nextNum).padStart(3, '0')}`;
+
+      openModal(`
+        <div class="p-5 space-y-3.5 overflow-y-auto">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-slate-900">${isEdit ? 'Chỉnh sửa thiết bị' : 'Thêm thiết bị mới'}</h3>
+            <button onclick="closeModal()" class="p-1.5 rounded-lg bg-slate-100 text-slate-500">✕</button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Mã thiết bị *</label>
+              <input id="devFormId" type="text" value="${escapeHtml(defaultId)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold uppercase focus:outline-none focus:ring-2 focus:ring-blue-600" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Mã QR *</label>
+              <input id="devFormQr" type="text" value="${escapeHtml(defaultQr)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-600" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên thiết bị *</label>
+            <input id="devFormName" type="text" value="${escapeHtml(dev?.name || '')}" placeholder="VD: Cabinet P3.91 Outdoor..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div class="col-span-2">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Phân loại</label>
+              <input id="devFormCategory" type="text" value="${escapeHtml(dev?.category || 'Màn hình LED')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Đơn vị</label>
+              <input id="devFormUnit" type="text" value="${escapeHtml(dev?.unit || 'Cái')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Tổng số lượng</label>
+              <input id="devFormTotalQty" type="number" min="0" value="${dev ? dev.totalQty : 1}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-600" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Thông số / Ghi chú</label>
+              <input id="devFormSpec" type="text" value="${escapeHtml(dev?.spec || '')}" placeholder="Kích thước, công suất..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600" />
+            </div>
+          </div>
+
+          <div class="flex gap-2 pt-2">
+            <button onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Hủy</button>
+            <button onclick="saveDeviceForm('${escapeHtml(deviceId)}')" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">Lưu thiết bị</button>
+          </div>
+        </div>
+      `);
+    };
+
+    window.saveDeviceForm = function(oldDeviceId) {
+      if (!getPermissions().canEditMasterDevices) return;
+      const newId = (document.getElementById('devFormId')?.value || '').trim().toUpperCase();
+      const newQr = (document.getElementById('devFormQr')?.value || '').trim();
+      const name = (document.getElementById('devFormName')?.value || '').trim();
+      const category = (document.getElementById('devFormCategory')?.value || '').trim() || 'Màn hình LED';
+      const unit = (document.getElementById('devFormUnit')?.value || '').trim() || 'Cái';
+      const totalQty = Math.max(0, parseInt(document.getElementById('devFormTotalQty')?.value || '0', 10));
+      const spec = (document.getElementById('devFormSpec')?.value || '').trim();
+
+      if (!newId || !name) {
+        showToast('Vui lòng nhập đầy đủ Mã thiết bị và Tên thiết bị!', 'error');
+        return;
+      }
+
+      const duplicate = state.devices.find(d => d.id === newId && d.id !== oldDeviceId);
+      if (duplicate) {
+        showToast(`Mã thiết bị ${newId} đã tồn tại!`, 'error');
+        return;
+      }
+
+      if (oldDeviceId) {
+        const idx = state.devices.findIndex(d => d.id === oldDeviceId);
+        if (idx !== -1) {
+          state.devices[idx] = {
+            ...state.devices[idx],
+            id: newId,
+            qr: newQr || `SKM-${newId}`,
+            name,
+            category,
+            unit,
+            totalQty,
+            spec
+          };
+          if (oldDeviceId !== newId) {
+            state.shows.forEach(s => {
+              (s.items || []).forEach(it => {
+                if (it.deviceId === oldDeviceId) it.deviceId = newId;
+              });
+            });
+            state.damages.forEach(dmg => {
+              if (dmg.deviceId === oldDeviceId) dmg.deviceId = newId;
+            });
+          }
+        }
+      } else {
+        state.devices.unshift({
+          id: newId,
+          qr: newQr || `SKM-${newId}`,
+          name,
+          category,
+          unit,
+          totalQty,
+          spec
+        });
+      }
+
+      saveState(true);
+      closeModal();
+      renderDevices();
+      showToast(oldDeviceId ? 'Đã cập nhật thiết bị!' : 'Đã thêm thiết bị mới!', 'success');
+    };
+
+    // =========================================================================
+    // 6. QUÉT MÃ QR CAMERA & NHẬP NHANH
+    // =========================================================================
+    window.openQrScannerModal = function(mode = 'inventory') {
+      openModal(`
+        <div class="p-5 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-slate-900">Quét mã QR thiết bị</h3>
+            <button onclick="closeModal()" class="p-1.5 rounded-lg bg-slate-100 text-slate-500">✕</button>
+          </div>
+          <div id="qrReaderBox" class="w-full rounded-2xl overflow-hidden bg-slate-900 min-h-[220px] flex items-center justify-center text-xs text-slate-300">
+            Đang khởi động camera...
+          </div>
+          <div class="flex gap-2">
+            <input id="manualQrInput" type="text" placeholder="Hoặc nhập mã QR / DEV001..." onkeydown="if(event.key==='Enter') handleScannedCode(this.value, '${mode}')" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold uppercase focus:outline-none focus:ring-2 focus:ring-blue-600" />
+            <button onclick="handleScannedCode(document.getElementById('manualQrInput').value, '${mode}')" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">Tìm</button>
+          </div>
+        </div>
+      `);
+
+      setTimeout(() => {
+        try {
+          if (typeof Html5Qrcode !== 'undefined' && document.getElementById('qrReaderBox')) {
+            html5QrScannerInstance = new Html5Qrcode('qrReaderBox');
+            html5QrScannerInstance.start(
+              { facingMode: 'environment' },
+              { fps: 10, qrbox: { width: 200, height: 200 } },
+              (decodedText) => {
+                handleScannedCode(decodedText, mode);
+              },
+              () => {}
+            ).catch(() => {
+              const box = document.getElementById('qrReaderBox');
+              if (box) box.innerHTML = '<div class="p-4 text-center text-xs text-amber-300">Không mở được camera trên trình duyệt này. Bạn có thể nhập mã QR/DEV ở ô bên dưới.</div>';
+            });
+          }
+        } catch (e) {}
+      }, 150);
+    };
+
+    function stopQrScanner() {
+      if (html5QrScannerInstance) {
+        try {
+          html5QrScannerInstance.stop().then(() => html5QrScannerInstance.clear()).catch(() => {});
+        } catch (e) {}
+        html5QrScannerInstance = null;
+      }
+    }
+
+    window.handleScannedCode = function(code, mode) {
+      const clean = String(code || '').trim().toLowerCase();
+      if (!clean) return;
+      const found = state.devices.find(d =>
+        d.id.toLowerCase() === clean ||
+        (d.qr || '').toLowerCase() === clean ||
+        clean.includes(d.id.toLowerCase())
+      );
+
+      if (!found) {
+        showToast(`Không tìm thấy thiết bị ứng với mã "${code}"`, 'error');
+        return;
+      }
+
+      stopQrScanner();
+      if (mode === 'showDraft') {
+        closeModal();
+        const existing = draftShowItems.find(it => it.deviceId === found.id);
+        const st = getDeviceStockStats(found);
+        if (existing) {
+          existing.qty += 1;
+        } else {
+          draftShowItems.push({ deviceId: found.id, qty: 1 });
+        }
+        openCreateShowModal(true);
+        showToast(`Đã thêm: ${found.name} (Còn: ${st.availableQty})`, 'success');
+      } else {
+        openDeviceDetailModal(found.id);
+      }
+    };
+
+    // =========================================================================
+    // 7. TAB 2: XUẤT / NHẬP SHOW & SHOW DỰ KIẾN
+    // =========================================================================
+    window.setShowFilter = function(filter) {
+      state.showFilter = filter;
+      document.querySelectorAll('.show-filter-btn').forEach(btn => {
+        const active = btn.dataset.filter === filter;
+        btn.className = `show-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${active ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200'}`;
+      });
+      renderShows();
+    };
+
+    function renderShows() {
+      const listEl = document.getElementById('showsList');
+      if (!listEl) return;
+
+      const filtered = state.shows.filter(s => {
+        if (state.showFilter === 'PLANNED') return s.status === 'Show dự kiến';
+        if (state.showFilter === 'ACTIVE') return s.status === 'Đang đi show' || s.status === 'Về 1 phần';
+        if (state.showFilter === 'DONE') return s.status === 'Đã trả đủ';
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center border border-slate-200 text-sm text-slate-500">Chưa có phiếu show nào ở mục này.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(show => {
+        let badgeCls = 'bg-amber-50 text-amber-700 border-amber-200';
+        if (show.status === 'Show dự kiến') badgeCls = 'bg-indigo-50 text-indigo-700 border-indigo-200';
+        else if (show.status === 'Đã trả đủ') badgeCls = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        else if (show.status === 'Về 1 phần') badgeCls = 'bg-orange-50 text-orange-700 border-orange-200';
+
+        const totalExported = (show.items || []).reduce((sum, it) => sum + Number(it.exportedQty || 0), 0);
+        const totalReturned = (show.items || []).reduce((sum, it) => sum + Number(it.returnedOkQty || 0) + Number(it.returnedDamagedQty || 0), 0);
+
+        return `
+          <div onclick="openShowDetailModal('${show.id}')" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm hover:border-blue-400 transition cursor-pointer space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[11px] font-extrabold text-slate-500">${escapeHtml(show.id)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${badgeCls}">${escapeHtml(show.status)}</span>
+                </div>
+                <h3 class="text-sm font-extrabold text-slate-900 mt-1">${escapeHtml(show.showName)}</h3>
+                <p class="text-xs text-slate-500">${escapeHtml(show.venue || 'Chưa ghi địa điểm')} • Xuất: ${escapeHtml(show.outDate || '-')}</p>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-extrabold text-slate-800">${(show.items || []).length} mã SP</div>
+                <div class="text-[11px] font-semibold text-slate-500">${show.status === 'Show dự kiến' ? `Dự kiến: ${totalExported}` : `Đã về: ${totalReturned}/${totalExported}`}</div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1.5 border-t border-slate-100">
+              <span>Trưởng nhóm: <b class="text-slate-700">${escapeHtml(show.techLead || '-')}</b></span>
+              <span>Thủ kho: <b class="text-slate-700">${escapeHtml(show.warehouseStaff || '-')}</b></span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.openCreateShowModal = function(preserveDraft = false) {
+      if (!getPermissions().canExportShow) {
+        showToast('Vai trò của bạn không có quyền tạo phiếu xuất show!', 'error');
+        return;
+      }
+      if (!preserveDraft) draftShowItems = [];
+      const today = new Date().toISOString().split('T')[0];
+      const currentUser = getCurrentUser();
+      const techStaff = state.staff.filter(s => s.active !== false);
+
+      openModal(`
+        <div class="p-5 space-y-3.5 overflow-y-auto">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-slate-900">Tạo Phiếu Xuất Show</h3>
+            <button onclick="closeModal()" class="p-1.5 rounded-lg bg-slate-100 text-slate-500">✕</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Tên chương trình / Show *</label>
+              <input id="newShowName" type="text" placeholder="VD: Sự kiện VinFast Quận 1..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Loại phiếu</label>
+              <select id="newShowStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                <option value="Đang đi show">Xuất kho đi show ngay</option>
+                <option value="Show dự kiến">Show dự kiến (Lên lịch trước)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Địa điểm</label>
+              <input id="newShowVenue" type="text" placeholder="Nhà thi đấu, khách sạn..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Trưởng nhóm KT</label>
+              <select id="newShowTechLead" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold">
+                ${techStaff.map(s => `<option value="${escapeHtml(s.name)}" ${currentUser && s.id === currentUser.id ? 'selected' : ''}>${escapeHtml(s.name)} (${escapeHtml(s.role)})</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Ngày xuất kho</label>
+              <input id="newShowOutDate" type="date" value="${today}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Ngày dự kiến về</label>
+              <input id="newShowReturnDate" type="date" value="${today}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+          </div>
+
+          <!-- Khu vực tìm & chọn thiết bị không bị tràn ngang -->
+          <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-extrabold text-slate-700 uppercase">Tìm & thêm thiết bị</span>
+              <button type="button" onclick="openQrScannerModal('showDraft')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold flex items-center gap-1">
+                <span>Quét QR</span>
+              </button>
+            </div>
+            <input id="draftDeviceSearch" oninput="filterDraftDeviceSelect()" type="text" placeholder="Gõ tên món, mã DEV, P3.91, Cùm..." class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-600" />
+            <div class="flex flex-col sm:flex-row gap-2">
+              <select id="draftDeviceSelect" class="w-full min-w-0 flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 truncate"></select>
+              <div class="flex items-center gap-2 shrink-0">
+                <input id="draftDeviceQty" type="number" min="1" value="1" class="w-20 px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-center" />
+                <button type="button" onclick="addDraftShowItem()" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold whitespace-nowrap">+ Thêm</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="draftShowItemsList" class="space-y-1.5 max-h-44 overflow-y-auto"></div>
+
+          <div class="flex gap-2 pt-1">
+            <button onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Hủy</button>
+            <button onclick="submitCreateShow()" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">Lưu phiếu show</button>
+          </div>
+        </div>
+      `);
+
+      filterDraftDeviceSelect();
+      renderDraftShowItems();
+    };
+
+    window.filterDraftDeviceSelect = function() {
+      const sel = document.getElementById('draftDeviceSelect');
+      if (!sel) return;
+      const kw = (document.getElementById('draftDeviceSearch')?.value || '').trim().toLowerCase();
+      const matched = state.devices.filter(d =>
+        !kw ||
+        d.name.toLowerCase().includes(kw) ||
+        d.id.toLowerCase().includes(kw) ||
+        (d.qr || '').toLowerCase().includes(kw) ||
+        (d.category || '').toLowerCase().includes(kw)
+      );
+      sel.innerHTML = matched.map(d => {
+        const st = getDeviceStockStats(d);
+        return `<option value="${d.id}">${escapeHtml(d.name)} (Còn: ${st.availableQty} ${escapeHtml(d.unit)})</option>`;
+      }).join('');
+    };
+
+    window.addDraftShowItem = function() {
+      const sel = document.getElementById('draftDeviceSelect');
+      const qtyInput = document.getElementById('draftDeviceQty');
+      const statusSel = document.getElementById('newShowStatus');
+      if (!sel || !sel.value) return;
+
+      const dev = state.devices.find(d => d.id === sel.value);
+      if (!dev) return;
+      const qty = Math.max(1, parseInt(qtyInput?.value || '1', 10));
+      const isPlanned = statusSel && statusSel.value === 'Show dự kiến';
+      const st = getDeviceStockStats(dev);
+
+      const existing = draftShowItems.find(i => i.deviceId === dev.id);
+      const totalRequested = (existing ? existing.qty : 0) + qty;
+      if (!isPlanned && totalRequested > st.availableQty) {
+        showToast(`Kho chỉ còn ${st.availableQty} ${dev.unit} "${dev.name}"!`, 'error');
+        return;
+      }
+
+      if (existing) {
+        existing.qty += qty;
+      } else {
+        draftShowItems.push({ deviceId: dev.id, qty });
+      }
+      if (qtyInput) qtyInput.value = '1';
+      renderDraftShowItems();
+    };
+
+    window.removeDraftShowItem = function(idx) {
+      draftShowItems.splice(idx, 1);
+      renderDraftShowItems();
+    };
+
+    function renderDraftShowItems() {
+      const container = document.getElementById('draftShowItemsList');
+      if (!container) return;
+      if (draftShowItems.length === 0) {
+        container.innerHTML = `<div class="text-center text-xs text-slate-400 py-3">Chưa chọn thiết bị nào cho phiếu này.</div>`;
+        return;
+      }
+      container.innerHTML = draftShowItems.map((it, idx) => {
+        const dev = state.devices.find(d => d.id === it.deviceId);
+        return `
+          <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200 text-xs">
+            <div class="min-w-0 flex-1">
+              <div class="font-bold text-slate-800 truncate">${escapeHtml(dev ? dev.name : it.deviceId)}</div>
+              <div class="text-[10px] text-slate-500">Số lượng: <b>${it.qty}</b> ${escapeHtml(dev?.unit || '')}</div>
+            </div>
+            <button type="button" onclick="removeDraftShowItem(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 font-bold">Xóa</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.submitCreateShow = function() {
+      if (!getPermissions().canExportShow) return;
+      const showName = (document.getElementById('newShowName')?.value || '').trim();
+      const status = document.getElementById('newShowStatus')?.value || 'Đang đi show';
+      const venue = (document.getElementById('newShowVenue')?.value || '').trim();
+      const techLead = document.getElementById('newShowTechLead')?.value || '';
+      const outDate = document.getElementById('newShowOutDate')?.value || '';
+      const expectedReturnDate = document.getElementById('newShowReturnDate')?.value || '';
+      const currentUser = getCurrentUser();
+
+      if (!showName) {
+        showToast('Vui lòng nhập Tên chương trình / Show!', 'error');
+        return;
+      }
+      if (draftShowItems.length === 0) {
+        showToast('Vui lòng thêm ít nhất 1 thiết bị!', 'error');
+        return;
+      }
+
+      if (status === 'Đang đi show') {
+        for (const it of draftShowItems) {
+          const dev = state.devices.find(d => d.id === it.deviceId);
+          const st = dev ? getDeviceStockStats(dev) : { availableQty: 0 };
+          if (it.qty > st.availableQty) {
+            showToast(`Không đủ tồn kho cho "${dev?.name || it.deviceId}" (Còn: ${st.availableQty})!`, 'error');
+            return;
+          }
+        }
+      }
+
+      const newShow = {
+        id: `SH-${String(Date.now()).slice(-6)}`,
+        showName,
+        venue,
+        outDate,
+        expectedReturnDate,
+        status,
+        techLead,
+        warehouseStaff: currentUser ? currentUser.name : '',
+        notes: '',
+        items: draftShowItems.map((it, idx) => ({
+          rowId: `ITEM-${Date.now()}-${idx + 1}`,
+          deviceId: it.deviceId,
+          exportedQty: it.qty,
+          returnedOkQty: 0,
+          returnedDamagedQty: 0,
+          photo: ''
+        }))
+      };
+
+      state.shows.unshift(newShow);
+      draftShowItems = [];
+      saveState(true);
+      closeModal();
+      renderShows();
+      renderInventoryStats();
+      showToast(status === 'Show dự kiến' ? 'Đã lưu Show dự kiến!' : 'Đã tạo phiếu xuất kho đi show!', 'success');
+    };
+
+    window.openShowDetailModal = function(showId) {
+      const show = state.shows.find(s => s.id === showId);
+      if (!show) return;
+      const perms = getPermissions();
+      const isPlanned = show.status === 'Show dự kiến';
+      const isDone = show.status === 'Đã trả đủ';
+
+      openModal(`
+        <div class="p-5 space-y-3.5 overflow-y-auto">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="text-xs font-extrabold text-blue-600">${escapeHtml(show.id)} • ${escapeHtml(show.status)}</span>
+              <h3 class="text-base font-extrabold text-slate-900 mt-0.5">${escapeHtml(show.showName)}</h3>
+              <p class="text-xs text-slate-500">${escapeHtml(show.venue || 'Không ghi địa điểm')} • Xuất: ${escapeHtml(show.outDate || '-')}</p>
+            </div>
+            <button onclick="closeModal()" class="p-1.5 rounded-lg bg-slate-100 text-slate-500">✕</button>
+          </div>
+
+          <div class="space-y-2 max-h-72 overflow-y-auto">
+            ${(show.items || []).map((it, idx) => {
+              const dev = state.devices.find(d => d.id === it.deviceId);
+              const exp = Number(it.exportedQty || 0);
+              const ok = Number(it.returnedOkQty || 0);
+              const dmg = Number(it.returnedDamagedQty || 0);
+              return `
+                <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold text-slate-900">${escapeHtml(dev ? dev.name : it.deviceId)}</div>
+                      <div class="text-[11px] text-slate-500">Xuất đi: <b>${exp}</b> ${escapeHtml(dev?.unit || '')}</div>
+                    </div>
+                    ${!isPlanned && !isDone && perms.canReturnShow ? `
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <div>
+                          <label class="block text-[9px] font-bold text-emerald-700 text-center">Về tốt</label>
+                          <input type="number" min="0" max="${exp}" value="${ok}" data-idx="${idx}" class="ret-ok-input w-14 px-1.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-center" />
+                        </div>
+                        <div>
+                          <label class="block text-[9px] font-bold text-rose-700 text-center">Về hỏng</label>
+                          <input type="number" min="0" max="${exp}" value="${dmg}" data-idx="${idx}" class="ret-dmg-input w-14 px-1.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-center" />
+                        </div>
+                      </div>
+                    ` : `
+                      <div class="text-right text-[11px] font-bold">
+                        ${isPlanned ? '<span class="text-indigo-600">Chưa xuất</span>' : `<span class="text-emerald-600">Tốt: ${ok}</span> • <span class="text-rose-600">Hỏng: ${dmg}</span>`}
+                      </div>
+                    `}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2 pt-1">
+            ${isPlanned && perms.canExportShow ? `
+              <button onclick="confirmActivatePlannedShow('${show.id}')" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">Xác nhận xuất kho (Đi show)</button>
+            ` : ''}
+            ${!isPlanned && !isDone && perms.canReturnShow ? `
+              <button onclick="saveShowReturnCounts('${show.id}')" class="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Lưu số lượng trả</button>
+              <button onclick="returnAllShowItems('${show.id}')" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Nhập đủ 1 chạm</button>
+            ` : ''}
+            <button onclick="closeModal()" class="py-2.5 px-4 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Đóng</button>
+          </div>
+        </div>
+      `);
+    };
+
+    window.confirmActivatePlannedShow = function(showId) {
+      if (!getPermissions().canExportShow) return;
+      const show = state.shows.find(s => s.id === showId);
+      if (!show) return;
+
+      for (const it of (show.items || [])) {
+        const dev = state.devices.find(d => d.id === it.deviceId);
+        const st = dev ? getDeviceStockStats(dev) : { availableQty: 0 };
+        if (Number(it.exportedQty || 0) > st.availableQty) {
+          showToast(`Không đủ tồn kho cho "${dev?.name || it.deviceId}" (Còn: ${st.availableQty})!`, 'error');
+          return;
+        }
+      }
+
+      show.status = 'Đang đi show';
+      show.outDate = new Date().toISOString().split('T')[0];
+      saveState(true);
+      closeModal();
+      renderShows();
+      renderDevices();
+      showToast('Đã xuất kho chính thức cho show!', 'success');
+    };
+
+    window.saveShowReturnCounts = function(showId) {
+      if (!getPermissions().canReturnShow) return;
+      const show = state.shows.find(s => s.id === showId);
+      if (!show) return;
+
+      const okInputs = document.querySelectorAll('.ret-ok-input');
+      const dmgInputs = document.querySelectorAll('.ret-dmg-input');
+
+      okInputs.forEach(inp => {
+        const idx = parseInt(inp.dataset.idx, 10);
+        const exp = Number(show.items[idx].exportedQty || 0);
+        const okVal = Math.max(0, Math.min(exp, parseInt(inp.value || '0', 10)));
+        show.items[idx].returnedOkQty = okVal;
+      });
+
+      dmgInputs.forEach(inp => {
+        const idx = parseInt(inp.dataset.idx, 10);
+        const exp = Number(show.items[idx].exportedQty || 0);
+        const okVal = Number(show.items[idx].returnedOkQty || 0);
+        const dmgVal = Math.max(0, Math.min(exp - okVal, parseInt(inp.value || '0', 10)));
+        show.items[idx].returnedDamagedQty = dmgVal;
+      });
+
+      const allReturned = show.items.every(it => (Number(it.returnedOkQty || 0) + Number(it.returnedDamagedQty || 0)) >= Number(it.exportedQty || 0));
+      const anyReturned = show.items.some(it => (Number(it.returnedOkQty || 0) + Number(it.returnedDamagedQty || 0)) > 0);
+      show.status = allReturned ? 'Đã trả đủ' : (anyReturned ? 'Về 1 phần' : 'Đang đi show');
+
+      saveState(true);
+      closeModal();
+      renderShows();
+      renderDevices();
+      showToast('Đã cập nhật kiểm đếm nhập kho!', 'success');
+    };
+
+    window.returnAllShowItems = function(showId) {
+      if (!getPermissions().canReturnShow) return;
+      const show = state.shows.find(s => s.id === showId);
+      if (!show) return;
+      (show.items || []).forEach(it => {
+        it.returnedOkQty = Math.max(0, Number(it.exportedQty || 0) - Number(it.returnedDamagedQty || 0));
+      });
+      show.status = 'Đã trả đủ';
+      saveState(true);
+      closeModal();
+      renderShows();
+      renderDevices();
+      showToast('Đã nhập đủ toàn bộ thiết bị về kho!', 'success');
+    };
+
+    // =========================================================================
+    // 8. TAB 3: KIỂM KÊ KHO
+    // =========================================================================
+    function renderAuditTab() {
+      const catSel = document.getElementById('auditCategoryFilter');
+      if (catSel) {
+        const cats = ['Tất cả', ...new Set(state.devices.map(d => d.category))];
+        catSel.innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      }
+      renderAuditItems();
+    }
+
+    window.renderAuditItems = function() {
+      const listEl = document.getElementById('auditItemsList');
+      if (!listEl) return;
+      const kw = (document.getElementById('auditSearchInput')?.value || '').trim().toLowerCase();
+      const cat = document.getElementById('auditCategoryFilter')?.value || 'Tất cả';
+      const canAudit = getPermissions().canAudit;
+
+      const filtered = state.devices.filter(d => {
+        const matchCat = cat === 'Tất cả' || d.category === cat;
+        const matchKw = !kw || d.name.toLowerCase().includes(kw) || d.id.toLowerCase().includes(kw);
+        return matchCat && matchKw;
+      });
+
+      listEl.innerHTML = filtered.map(dev => {
+        const st = getDeviceStockStats(dev);
+        const draftVal = state.auditDraft[dev.id] !== undefined ? state.auditDraft[dev.id] : st.availableQty;
+        const diff = draftVal - st.availableQty;
+
+        return `
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(dev.name)}</div>
+              <div class="text-[11px] text-slate-500">Hệ thống tại kho: <b>${st.availableQty}</b> ${escapeHtml(dev.unit)} ${st.outQty > 0 ? `(Show: ${st.outQty})` : ''}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${diff !== 0 ? `<span class="text-[11px] font-extrabold ${diff > 0 ? 'text-emerald-600' : 'text-rose-600'}">${diff > 0 ? '+' + diff : diff}</span>` : ''}
+              <input type="number" min="0" value="${draftVal}" ${!canAudit ? 'disabled' : ''} onchange="updateAuditDraft('${dev.id}', this.value)" class="w-16 px-2 py-1.5 rounded-xl border border-slate-300 text-xs font-extrabold text-center bg-slate-50" />
+            </div>
+          </div>
+        `;
+      }).join('');
+    };
+
+    window.updateAuditDraft = function(deviceId, val) {
+      state.auditDraft[deviceId] = Math.max(0, parseInt(val || '0', 10));
+      renderAuditItems();
+    };
+
+    window.applyAuditAdjustments = function() {
+      if (!getPermissions().canAudit) {
+        showToast('Chỉ Quản lý hoặc Thủ kho mới được cập nhật kiểm kê!', 'error');
+        return;
+      }
+      let changedCount = 0;
+      Object.keys(state.auditDraft).forEach(devId => {
+        const dev = state.devices.find(d => d.id === devId);
+        if (!dev) return;
+        const st = getDeviceStockStats(dev);
+        const actualAvail = state.auditDraft[devId];
+        if (actualAvail !== st.availableQty) {
+          dev.totalQty = actualAvail + st.outQty + st.damagedQty;
+          changedCount++;
+        }
+      });
+      state.auditDraft = {};
+      if (changedCount > 0) {
+        saveState(true);
+        renderDevices();
+        renderAuditItems();
+        showToast(`Đã cập nhật tồn kho cho ${changedCount} thiết bị!`, 'success');
+      } else {
+        showToast('Không có chênh lệch nào cần cập nhật.', 'info');
+      }
+    };
+
+    // =========================================================================
+    // 9. TAB 4: BÁO HỎNG
+    // =========================================================================
+    window.setDamageFilter = function(filter) {
+      state.damageFilter = filter;
+      document.querySelectorAll('.dmg-filter-btn').forEach(btn => {
+        const active = btn.dataset.dfilter === filter;
+        btn.className = `dmg-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold ${active ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200'}`;
+      });
+      renderDamages();
+    };
+
+    function renderDamages() {
+      updateNavBadges();
+      const listEl = document.getElementById('damagesList');
+      if (!listEl) return;
+      const canManage = getPermissions().canManageDamages;
+
+      const filtered = state.damages.filter(d => {
+        if (state.damageFilter === 'ACTIVE') return d.status === 'Chờ sửa' || d.status === 'Đang sửa';
+        if (state.damageFilter === 'FIXED') return d.status === 'Đã sửa xong';
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center border border-slate-200 text-sm text-slate-500">Không có phiếu báo hỏng nào ở mục này.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(dmg => {
+        const dev = state.devices.find(x => x.id === dmg.deviceId);
+        const show = state.shows.find(s => s.id === dmg.showId);
+        let badgeCls = 'bg-rose-50 text-rose-700 border-rose-200';
+        if (dmg.status === 'Đang sửa') badgeCls = 'bg-amber-50 text-amber-700 border-amber-200';
+        else if (dmg.status === 'Đã sửa xong') badgeCls = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+
+        return `
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[11px] font-extrabold text-slate-500">${escapeHtml(dmg.id)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${badgeCls}">${escapeHtml(dmg.status)}</span>
+                </div>
+                <h3 class="text-sm font-bold text-slate-900 mt-1">${escapeHtml(dev ? dev.name : dmg.deviceId)} <span class="text-rose-600">(SL: ${dmg.qty})</span></h3>
+                <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(dmg.desc || 'Không có mô tả lỗi')}</p>
+                <p class="text-[11px] text-slate-400 mt-1">Show: <b class="text-slate-600">${escapeHtml(show ? show.showName : (dmg.showId || 'Báo hỏng tại kho'))}</b> • Báo bởi: ${escapeHtml(dmg.reporter || '-')}</p>
+              </div>
+            </div>
+
+            ${canManage && dmg.status !== 'Đã sửa xong' ? `
+              <div class="flex gap-2 pt-2 border-t border-slate-100">
+                ${dmg.status === 'Chờ sửa' ? `<button onclick="updateDamageStatus('${dmg.id}', 'Đang sửa')" class="flex-1 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold">Chuyển: Đang sửa</button>` : ''}
+                <button onclick="updateDamageStatus('${dmg.id}', 'Đã sửa xong')" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Xác nhận: Đã sửa xong</button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.openCreateDamageModal = function() {
+      const perms = getPermissions();
+      const requireShow = !perms.canReportDamageWithoutShow;
+      const availableShows = state.shows.filter(s => s.status !== 'Show dự kiến');
+
+      openModal(`
+        <div class="p-5 space-y-3.5 overflow-y-auto">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-slate-900">Gửi Phiếu Báo Hỏng</h3>
+            <button onclick="closeModal()" class="p-1.5 rounded-lg bg-slate-100 text-slate-500">✕</button>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Phát sinh từ Show ${requireShow ? '<span class="text-rose-600">*</span>' : ''}</label>
+            <select id="dmgShowSelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold">
+              ${requireShow
+                ? `<option value="">-- Chọn phiếu show phát sinh hư hỏng --</option>`
+                : `<option value="">-- Không gắn phiếu show (Báo hỏng tại kho) --</option>`}
+              ${availableShows.map(s => `<option value="${s.id}">${escapeHtml(s.id)} - ${escapeHtml(s.showName)} (${escapeHtml(s.status)})</option>`).join('')}
+            </select>
+            ${requireShow && availableShows.length === 0 ? `<p class="text-[11px] text-rose-600 mt-1">Hiện chưa có phiếu show nào đang chạy hoặc đã xuất để gắn báo hỏng.</p>` : ''}
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Thiết bị hư hỏng *</label>
+            <select id="dmgDeviceSelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold">
+              ${state.devices.map(d => `<option value="${d.id}">${escapeHtml(d.id)} - ${escapeHtml(d.name)}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Số lượng hỏng</label>
+              <input id="dmgQtyInput" type="number" min="1" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Mô tả tình trạng lỗi *</label>
+              <input id="dmgDescInput" type="text" placeholder="VD: Chết điểm ảnh, lỗi nguồn, gãy khóa..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+          </div>
+
+          <div class="flex gap-2 pt-1">
+            <button onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Hủy</button>
+            <button onclick="submitDamageReport()" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Gửi báo hỏng</button>
+          </div>
+        </div>
+      `);
+    };
+
+    window.submitDamageReport = function() {
+      const perms = getPermissions();
+      const showId = (document.getElementById('dmgShowSelect')?.value || '').trim();
+      const deviceId = document.getElementById('dmgDeviceSelect')?.value || '';
+      const qty = Math.max(1, parseInt(document.getElementById('dmgQtyInput')?.value || '1', 10));
+      const desc = (document.getElementById('dmgDescInput')?.value || '').trim();
+      const currentUser = getCurrentUser();
+
+      if (!perms.canReportDamageWithoutShow && !showId) {
+        showToast('Bắt buộc phải chọn phiếu Show phát sinh hư hỏng!', 'error');
+        return;
+      }
+      if (!deviceId || !desc) {
+        showToast('Vui lòng chọn thiết bị và nhập mô tả lỗi!', 'error');
+        return;
+      }
+
+      state.damages.unshift({
+        id: `ERR-${String(Date.now()).slice(-5)}`,
+        deviceId,
+        showId,
+        qty,
+        desc,
+        photo: '',
+        reporter: currentUser ? currentUser.name : '',
+        status: 'Chờ sửa',
+        repairNote: '',
+        createdAt: new Date().toISOString().split('T')[0]
+      });
+
+      saveState(true);
+      closeModal();
+      renderDamages();
+      renderDevices();
+      showToast('Đã gửi phiếu báo hỏng!', 'success');
+    };
+
+    window.updateDamageStatus = function(damageId, newStatus) {
+      if (!getPermissions().canManageDamages) return;
+      const dmg = state.damages.find(d => d.id === damageId);
+      if (!dmg) return;
+      dmg.status = newStatus;
+      saveState(true);
+      renderDamages();
+      renderDevices();
+      showToast(`Đã cập nhật trạng thái: ${newStatus}`, 'success');
+    };
+
+    // =========================================================================
+    // 10. CÀI ĐẶT GOOGLE SHEETS, ĐỔI PIN & PHÂN QUYỀN NHÂN SỰ
+    // =========================================================================
+    window.openToolsModal = function() {
+      const perms = getPermissions();
+      const currentUser = getCurrentUser();
+
+      openModal(`
+        <div class="p-5 space-y-4 overflow-y-auto">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-slate-900">Cài Đặt & Quản Lý SKMLED</h3>
+            <button onclick="closeModal()" class="p-1.5 rounded-lg bg-slate-100 text-slate-500">✕</button>
+          </div>
+
+          <!-- Đổi mã PIN cá nhân -->
+          <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2">
+            <div class="text-xs font-extrabold text-slate-800">Đổi mã PIN cá nhân (${escapeHtml(currentUser?.name || '')})</div>
+            <div class="flex gap-2">
+              <input id="myNewPinInput" type="password" inputmode="numeric" maxlength="12" placeholder="Nhập mã PIN mới..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold" />
+              <button onclick="changeMyPin()" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Lưu PIN</button>
+            </div>
+          </div>
+
+          <!-- Kết nối Google Sheets (Chỉ Quản lý mới thấy ô dán & lưu URL) -->
+          <div class="bg-blue-50/60 p-3.5 rounded-2xl border border-blue-200 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-blue-950">Đồng bộ Google Sheets 2 chiều</span>
+              <span class="text-[10px] font-bold text-blue-700">${state.sheets.lastSyncedAt ? 'Cập nhật: ' + state.sheets.lastSyncedAt : 'Chưa đồng bộ'}</span>
+            </div>
+            ${perms.isManager ? `
+              <input id="sheetsScriptUrlInput" type="url" value="${escapeHtml(state.sheets.scriptUrl || '')}" placeholder="Dán Apps Script Web App URL (https://script.google.com/...)" class="w-full px-3 py-2 rounded-xl border border-blue-200 bg-white text-xs" />
+            ` : `
+              <div class="text-[11px] text-slate-600 bg-white/80 px-3 py-2 rounded-xl border border-blue-100">
+                ${state.sheets.scriptUrl ? 'Đã kết nối máy chủ Google Sheets SKMLED.' : 'Chưa cấu hình kết nối (liên hệ Quản lý).'}
+              </div>
+            `}
+            ${state.sheets.lastError ? `<p class="text-[11px] text-rose-600 font-semibold">${escapeHtml(state.sheets.lastError)}</p>` : ''}
+            <div class="grid ${perms.isManager ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5">
+              ${perms.isManager ? `<button onclick="saveSheetsUrlFromModal()" class="py-2 rounded-xl bg-blue-600 text-white text-[11px] font-bold">Lưu URL</button>` : ''}
+              <button onclick="pullFromSheetsNow(false)" class="py-2 rounded-xl bg-white border border-blue-200 text-blue-700 text-[11px] font-bold">Kéo về</button>
+              <button onclick="syncTwoWayNow(false)" class="py-2 rounded-xl bg-emerald-600 text-white text-[11px] font-bold">Đồng bộ 2 chiều</button>
+            </div>
+          </div>
+
+          <!-- Quản lý nhân sự & phân quyền (Chỉ Quản lý) -->
+          ${perms.canManageStaff ? `
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold text-slate-800 uppercase">Phân quyền & Tài khoản nhân sự</span>
+                <button onclick="openStaffEditModal()" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold">+ Thêm nhân sự</button>
+              </div>
+              <div class="space-y-1.5 max-h-56 overflow-y-auto">
+                ${state.staff.map(st => `
+                  <div onclick="openStaffEditModal('${st.id}')" class="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200 hover:border-blue-400 cursor-pointer">
+                    <div>
+                      <div class="text-xs font-bold text-slate-900">${escapeHtml(st.name)} ${st.active === false ? '<span class="text-rose-500">(Khóa)</span>' : ''}</div>
+                      <div class="text-[10px] text-slate-500">${escapeHtml(st.email || 'Chưa có email')} • PIN: ****</div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 text-[11px] font-extrabold">${escapeHtml(st.role)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `);
+    };
+
+    window.changeMyPin = function() {
+      const user = getCurrentUser();
+      const val = (document.getElementById('myNewPinInput')?.value || '').trim();
+      if (!user || val.length < 4) {
+        showToast('Mã PIN mới phải có ít nhất 4 ký tự!', 'error');
+        return;
+      }
+      user.pin = val;
+      saveState(true);
+      document.getElementById('myNewPinInput').value = '';
+      showToast('Đã đổi mã PIN cá nhân thành công!', 'success');
+    };
+
+    window.openStaffEditModal = function(staffId = '') {
+      if (!getPermissions().canManageStaff) return;
+      const isEdit = Boolean(staffId);
+      const st = isEdit ? state.staff.find(s => s.id === staffId) : null;
+
+      openModal(`
+        <div class="p-5 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-slate-900">${isEdit ? 'Sửa thông tin & quyền nhân sự' : 'Thêm nhân sự mới'}</h3>
+            <button onclick="openToolsModal()" class="p-1.5 rounded-lg bg-slate-100 text-slate-500">✕</button>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Họ và tên *</label>
+            <input id="staffFormName" type="text" value="${escapeHtml(st?.name || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Vai trò phân quyền</label>
+              <select id="staffFormRole" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+                ${ROLES_LIST.map(r => `<option value="${r}" ${st?.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Mã PIN đăng nhập</label>
+              <input id="staffFormPin" type="text" value="${escapeHtml(st?.pin || '1234')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Email</label>
+            <input id="staffFormEmail" type="email" value="${escapeHtml(st?.email || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          </div>
+
+          <div class="flex gap-2 pt-2">
+            <button onclick="openToolsModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Quay lại</button>
+            <button onclick="saveStaffForm('${escapeHtml(staffId)}')" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">Lưu nhân sự</button>
+          </div>
+        </div>
+      `);
+    };
+
+    window.saveStaffForm = function(staffId) {
+      if (!getPermissions().canManageStaff) return;
+      const name = (document.getElementById('staffFormName')?.value || '').trim();
+      const role = document.getElementById('staffFormRole')?.value || 'Nhân viên';
+      const pin = (document.getElementById('staffFormPin')?.value || '').trim() || '1234';
+      const email = (document.getElementById('staffFormEmail')?.value || '').trim();
+
+      if (!name) {
+        showToast('Vui lòng nhập họ tên nhân sự!', 'error');
+        return;
+      }
+
+      if (staffId) {
+        const idx = state.staff.findIndex(s => s.id === staffId);
+        if (idx !== -1) {
+          state.staff[idx] = { ...state.staff[idx], name, role, pin, email };
+        }
+      } else {
+        state.staff.push({
+          id: `USR-${String(state.staff.length + 1).padStart(2, '0')}`,
+          name,
+          role,
+          pin,
+          email,
+          active: true
+        });
+      }
+
+      saveState(true);
+      updateHeaderOperatorUI();
+      applyRolePermissionsUI();
+      openToolsModal();
+      showToast('Đã lưu thông tin nhân sự!', 'success');
+    };
+
+    // =========================================================================
+    // 11. ĐỒNG BỘ GOOGLE SHEETS (ƯU TIÊN LẤY TỪ SHEETS TRƯỚC)
+    // =========================================================================
+    function updateSyncStatusUI(forcedState = '') {
+      const el = document.getElementById('syncStatusText');
+      if (!el) return;
+      if (forcedState === 'syncing') {
+        el.textContent = 'Đang đồng bộ Sheets...';
+        el.className = 'text-[10px] text-amber-400 truncate';
+        return;
+      }
+      if (!state.sheets.scriptUrl) {
+        el.textContent = 'Chế độ cục bộ';
+        el.className = 'text-[10px] text-slate-400 truncate';
+        return;
+      }
+      if (state.sheets.lastError) {
+        el.textContent = 'Lỗi kết nối Sheets';
+        el.className = 'text-[10px] text-rose-400 truncate';
+        return;
+      }
+      if (state.sheets.pendingSync) {
+        el.textContent = 'Chờ gửi lên Sheets...';
+        el.className = 'text-[10px] text-amber-300 truncate';
+        return;
+      }
+      el.textContent = state.sheets.lastSyncedAt
+        ? `Đã đồng bộ Sheets • ${state.sheets.lastSyncedAt}`
+        : 'Sẵn sàng đồng bộ Sheets';
+      el.className = 'text-[10px] text-emerald-400 truncate';
+    }
+
+    window.saveSheetsUrlFromModal = async function() {
+      if (!getPermissions().isManager) {
+        showToast('Chỉ Quản lý mới có quyền thay đổi URL Google Sheets!', 'error');
+        return;
+      }
+      const url = (document.getElementById('sheetsScriptUrlInput')?.value || '').trim();
+      const urlChanged = url !== state.sheets.scriptUrl;
+      state.sheets.scriptUrl = url;
+      state.sheets.lastError = '';
+      if (urlChanged) {
+        state.sheets.hasCloudSynced = false;
+        state.sheets.pendingSync = false;
+      }
+      saveSheetsSettings();
+      if (url) {
+        showToast('Đang tải dữ liệu hiện có từ Google Sheets về trước...', 'info');
+        await pullFromSheetsNow(false);
+      } else {
+        showToast('Đã chuyển về chế độ cục bộ', 'success');
+      }
+    };
+
+    function pushToSheetsDebounced() {
+      if (!state.sheets.scriptUrl) return;
+      clearTimeout(syncDebounceTimer);
+      syncDebounceTimer = setTimeout(() => {
+        syncTwoWayNow(true);
+      }, 1200);
+    }
+
+    window.pullFromSheetsNow = async function(silent = false) {
+      if (!state.sheets.scriptUrl) {
+        if (!silent) showToast('Chưa cấu hình Apps Script Web App URL!', 'error');
+        return false;
+      }
+      updateSyncStatusUI('syncing');
+      try {
+        const sep = state.sheets.scriptUrl.includes('?') ? '&' : '?';
+        const res = await fetch(`${state.sheets.scriptUrl}${sep}action=pull`, {
+          method: 'GET',
+          redirect: 'follow'
+        });
+        const rawText = await res.text();
+        let json;
+        try {
+          json = JSON.parse(rawText);
+        } catch (e) {
+          throw new Error('Phản hồi không phải JSON. Kiểm tra quyền truy cập Web App là "Anyone" (Bất kỳ ai).');
+        }
+        if (!json.ok) throw new Error(json.error || 'Lỗi không xác định từ Apps Script');
+
+        if (json.data) {
+          if (Array.isArray(json.data.devices) && json.data.devices.length) state.devices = json.data.devices;
+          if (Array.isArray(json.data.staff) && json.data.staff.length) state.staff = json.data.staff;
+          if (Array.isArray(json.data.shows)) state.shows = json.data.shows;
+          if (Array.isArray(json.data.damages)) state.damages = json.data.damages;
+        }
+
+        const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        state.sheets.lastSyncedAt = nowTime;
+        state.sheets.pendingSync = false;
+        state.sheets.hasCloudSynced = true;
+        state.sheets.lastError = '';
+        saveState(false);
+        saveSheetsSettings();
+        renderLoginScreen();
+        updateHeaderOperatorUI();
+        applyRolePermissionsUI();
+        switchTab(state.activeTab);
+        if (!silent) showToast('Đã kéo dữ liệu mới nhất từ Google Sheets!', 'success');
+        return true;
+      } catch (err) {
+        state.sheets.lastError = err.message || 'Không kết nối được Google Sheets';
+        saveSheetsSettings();
+        if (!silent) showToast(state.sheets.lastError, 'error');
+        return false;
+      }
+    };
+
+    window.syncTwoWayNow = async function(silent = false) {
+      if (!state.sheets.scriptUrl) {
+        if (!silent) openToolsModal();
+        return;
+      }
+      // Bảo vệ chống ghi đè: nếu máy chưa từng kéo dữ liệu từ Sheets về, ưu tiên kéo từ Sheets trước
+      if (!state.sheets.hasCloudSynced && !state.sheets.pendingSync) {
+        await pullFromSheetsNow(silent);
+        return;
+      }
+      updateSyncStatusUI('syncing');
+      try {
+        const res = await fetch(state.sheets.scriptUrl, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'syncTwoWay',
+            data: {
+              devices: state.devices,
+              staff: state.staff,
+              shows: state.shows,
+              damages: state.damages
+            }
+          })
+        });
+        const rawText = await res.text();
+        let json;
+        try {
+          json = JSON.parse(rawText);
+        } catch (e) {
+          throw new Error('Phản hồi không phải JSON. Kiểm tra quyền truy cập Web App là "Anyone".');
+        }
+        if (!json.ok) throw new Error(json.error || 'Lỗi đồng bộ Google Sheets');
+
+        if (json.data) {
+          if (Array.isArray(json.data.devices) && json.data.devices.length) state.devices = json.data.devices;
+          if (Array.isArray(json.data.staff) && json.data.staff.length) state.staff = json.data.staff;
+          if (Array.isArray(json.data.shows)) state.shows = json.data.shows;
+          if (Array.isArray(json.data.damages)) state.damages = json.data.damages;
+        }
+
+        const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        state.sheets.lastSyncedAt = nowTime;
+        state.sheets.pendingSync = false;
+        state.sheets.hasCloudSynced = true;
+        state.sheets.lastError = '';
+        saveState(false);
+        saveSheetsSettings();
+        switchTab(state.activeTab);
+        if (!silent) showToast('Đồng bộ 2 chiều với Google Sheets thành công!', 'success');
+      } catch (err) {
+        state.sheets.lastError = err.message || 'Không kết nối được Google Sheets';
+        saveSheetsSettings();
+        if (!silent) showToast(state.sheets.lastError, 'error');
+      }
+    };
+
+    // =========================================================================
+    // 12. ĐIỀU HƯỚNG TAB, MODAL & TIỆN ÍCH
+    // =========================================================================
+    window.switchTab = function(tabName) {
+      state.activeTab = tabName;
+      ['inventory', 'shows', 'audit', 'damages'].forEach(t => {
+        const sec = document.getElementById(`tab-${t}`);
+        if (sec) sec.classList.toggle('hidden', t !== tabName);
+      });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = `nav-btn flex flex-col items-center justify-center gap-1 relative ${active ? 'text-blue-600 font-bold' : 'text-slate-500 font-medium'}`;
+      });
+
+      if (tabName === 'inventory') renderDevices();
+      else if (tabName === 'shows') renderShows();
+      else if (tabName === 'audit') renderAuditTab();
+      else if (tabName === 'damages') renderDamages();
+    };
+
+    function openModal(htmlContent) {
+      stopQrScanner();
+      const modal = document.getElementById('globalModal');
+      const card = document.getElementById('globalModalCard');
+      if (!modal || !card) return;
+      card.innerHTML = htmlContent;
+      modal.classList.remove('hidden');
+    }
+
+    window.closeModal = function() {
+      stopQrScanner();
+      const modal = document.getElementById('globalModal');
+      if (modal) modal.classList.add('hidden');
+    };
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-2.5 rounded-2xl shadow-lg text-xs font-bold ${colors[type] || colors.info} animate-slide-up text-center`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Khởi chạy ứng dụng: luôn ưu tiên kéo dữ liệu mới nhất từ Google Sheets trước nếu đã kết nối
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadState();
+      renderLoginScreen();
+      updateHeaderOperatorUI();
+      updateSyncStatusUI();
+      applyRolePermissionsUI();
+      renderDevices();
+
+      if (state.sheets.scriptUrl) {
+        if (state.sheets.pendingSync) {
+          await syncTwoWayNow(true);
+        } else {
+          await pullFromSheetsNow(true);
+        }
+      }
+    });
+  </script>
+</body>
+</html>
