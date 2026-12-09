@@ -103,9 +103,9 @@
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
-        <button onclick="syncTwoWayNow(false)" id="syncNowBtn" title="Đồng bộ Google Sheets" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-400 flex items-center gap-1 border border-slate-700">
+        <button onclick="manualRefreshFromSheets()" id="syncNowBtn" title="Làm mới dữ liệu từ Google Sheets" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-400 flex items-center gap-1 border border-slate-700">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-          <span class="hidden sm:inline">Đồng bộ</span>
+          <span class="hidden sm:inline">Làm mới</span>
         </button>
         <button onclick="openToolsModal()" title="Cài đặt & Phân quyền" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -364,7 +364,13 @@
         lastSyncedAt: '',
         pendingSync: false,
         hasCloudSynced: false,
-        lastError: ''
+        lastError: '',
+        dirtyIds: {
+          devices: [],
+          staff: [],
+          shows: [],
+          damages: []
+        }
       }
     };
 
@@ -373,6 +379,27 @@
     let autoPullInterval = null;
     let isSyncingNow = false;
     let html5QrScannerInstance = null;
+
+    function markDirty(collection, id) {
+      if (!id) return;
+      if (!state.sheets.dirtyIds) {
+        state.sheets.dirtyIds = { devices: [], staff: [], shows: [], damages: [] };
+      }
+      const arr = state.sheets.dirtyIds[collection] || [];
+      if (!arr.includes(id)) {
+        arr.push(id);
+        state.sheets.dirtyIds[collection] = arr;
+      }
+    }
+
+    function hasAnyDirtyIds() {
+      const d = state.sheets.dirtyIds || {};
+      return (d.devices?.length || 0) + (d.staff?.length || 0) + (d.shows?.length || 0) + (d.damages?.length || 0) > 0;
+    }
+
+    function clearAllDirtyIds() {
+      state.sheets.dirtyIds = { devices: [], staff: [], shows: [], damages: [] };
+    }
 
     // =========================================================================
     // 2. KHỞI TẠO TRẠNG THÁI, XÁC THỰC & PHÂN QUYỀN
@@ -390,7 +417,13 @@
           state.sheets = {
             ...state.sheets,
             ...parsedCfg,
-            scriptUrl: parsedCfg.scriptUrl || DEFAULT_SHEETS_WEB_APP_URL
+            scriptUrl: parsedCfg.scriptUrl || DEFAULT_SHEETS_WEB_APP_URL,
+            dirtyIds: {
+              devices: parsedCfg.dirtyIds?.devices || [],
+              staff: parsedCfg.dirtyIds?.staff || [],
+              shows: parsedCfg.dirtyIds?.shows || [],
+              damages: parsedCfg.dirtyIds?.damages || []
+            }
           };
         }
       } catch (e) {
@@ -433,12 +466,12 @@
       } catch (e) {
         console.error('Lỗi lưu localStorage:', e);
       }
-      if (shouldPush && state.sheets.scriptUrl) {
+      if (shouldPush && state.sheets.scriptUrl && hasAnyDirtyIds()) {
         state.sheets.pendingSync = true;
         saveSheetsSettings();
         if (immediate) {
           clearTimeout(syncDebounceTimer);
-          syncTwoWayNow(true);
+          pushDirtyChangesNow(true);
         } else {
           pushToSheetsDebounced();
         }
@@ -875,14 +908,27 @@
             spec,
             updatedAt: Date.now()
           };
+          markDirty('devices', newId);
           if (oldDeviceId !== newId) {
             state.shows.forEach(s => {
+              let changed = false;
               (s.items || []).forEach(it => {
-                if (it.deviceId === oldDeviceId) it.deviceId = newId;
+                if (it.deviceId === oldDeviceId) {
+                  it.deviceId = newId;
+                  changed = true;
+                }
               });
+              if (changed) {
+                s.updatedAt = Date.now();
+                markDirty('shows', s.id);
+              }
             });
             state.damages.forEach(dmg => {
-              if (dmg.deviceId === oldDeviceId) dmg.deviceId = newId;
+              if (dmg.deviceId === oldDeviceId) {
+                dmg.deviceId = newId;
+                dmg.updatedAt = Date.now();
+                markDirty('damages', dmg.id);
+              }
             });
           }
         }
@@ -897,6 +943,7 @@
           spec,
           updatedAt: Date.now()
         });
+        markDirty('devices', newId);
       }
 
       saveState(true, true);
@@ -1242,6 +1289,7 @@
       };
 
       state.shows.unshift(newShow);
+      markDirty('shows', newShow.id);
       draftShowItems = [];
       saveState(true, true);
       closeModal();
@@ -1451,6 +1499,7 @@
       show.status = 'Đang đi show';
       show.outDate = new Date().toISOString().split('T')[0];
       show.updatedAt = Date.now();
+      markDirty('shows', show.id);
       saveState(true, true);
       closeModal();
       renderShows();
@@ -1485,6 +1534,7 @@
       const anyReturned = show.items.some(it => (Number(it.returnedOkQty || 0) + Number(it.returnedDamagedQty || 0)) > 0);
       show.status = allReturned ? 'Đã trả đủ' : (anyReturned ? 'Về 1 phần' : 'Đang đi show');
       show.updatedAt = Date.now();
+      markDirty('shows', show.id);
 
       saveState(true, true);
       closeModal();
@@ -1502,6 +1552,7 @@
       });
       show.status = 'Đã trả đủ';
       show.updatedAt = Date.now();
+      markDirty('shows', show.id);
       saveState(true, true);
       closeModal();
       renderShows();
@@ -1573,6 +1624,7 @@
         if (actualAvail !== st.availableQty) {
           dev.totalQty = actualAvail + st.outQty + st.damagedQty;
           dev.updatedAt = Date.now();
+          markDirty('devices', dev.id);
           changedCount++;
         }
       });
@@ -1714,7 +1766,7 @@
         return;
       }
 
-      state.damages.unshift({
+      const newDmg = {
         id: `ERR-${String(Date.now()).slice(-5)}`,
         deviceId,
         showId,
@@ -1726,7 +1778,9 @@
         repairNote: '',
         createdAt: new Date().toISOString().split('T')[0],
         updatedAt: Date.now()
-      });
+      };
+      state.damages.unshift(newDmg);
+      markDirty('damages', newDmg.id);
 
       saveState(true, true);
       closeModal();
@@ -1741,6 +1795,7 @@
       if (!dmg) return;
       dmg.status = newStatus;
       dmg.updatedAt = Date.now();
+      markDirty('damages', dmg.id);
       saveState(true, true);
       renderDamages();
       renderDevices();
@@ -1764,9 +1819,9 @@
           <!-- Đổi mã PIN cá nhân -->
           <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2">
             <div class="text-xs font-extrabold text-slate-800">Đổi mã PIN cá nhân (${escapeHtml(currentUser?.name || '')})</div>
-            <div class="flex gap-2">
-              <input id="myNewPinInput" type="password" inputmode="numeric" maxlength="12" placeholder="Nhập mã PIN mới..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold" />
-              <button onclick="changeMyPin()" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Lưu PIN</button>
+            <div class="grid ${perms.isManager ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5">
+              ${perms.isManager ? `<button onclick="saveSheetsUrlFromModal()" class="py-2 rounded-xl bg-blue-600 text-white text-[11px] font-bold">Lưu URL</button>` : ''}
+              <button onclick="manualRefreshFromSheets()" class="py-2 rounded-xl bg-emerald-600 text-white text-[11px] font-bold">Cập nhật dữ liệu mới nhất</button>
             </div>
           </div>
 
@@ -1824,6 +1879,7 @@
       }
       user.pin = val;
       user.updatedAt = Date.now();
+      markDirty('staff', user.id);
       saveState(true, true);
       document.getElementById('myNewPinInput').value = '';
       showToast('Đã đổi mã PIN cá nhân thành công!', 'success');
@@ -1900,10 +1956,12 @@
         const idx = state.staff.findIndex(s => s.id === staffId);
         if (idx !== -1) {
           state.staff[idx] = { ...state.staff[idx], name, role, pin, email, updatedAt: Date.now() };
+          markDirty('staff', staffId);
         }
       } else {
+        const newStaffId = `USR-${String(state.staff.length + 1).padStart(2, '0')}`;
         state.staff.push({
-          id: `USR-${String(state.staff.length + 1).padStart(2, '0')}`,
+          id: newStaffId,
           name,
           role,
           pin,
@@ -1911,6 +1969,7 @@
           active: true,
           updatedAt: Date.now()
         });
+        markDirty('staff', newStaffId);
       }
 
       saveState(true, true);
@@ -1956,30 +2015,55 @@
       if (!state.sheets.scriptUrl) return;
       clearTimeout(syncDebounceTimer);
       syncDebounceTimer = setTimeout(() => {
-        syncTwoWayNow(true);
-      }, 600);
+        pushDirtyChangesNow(true);
+      }, 400);
     }
 
-    function mergeClientRecords(serverList, localList) {
-      const map = new Map();
-      (serverList || []).forEach(item => {
-        if (item && item.id) map.set(item.id, item);
-      });
-      (localList || []).forEach(item => {
-        if (!item || !item.id) return;
-        const srv = map.get(item.id);
-        if (!srv) {
-          map.set(item.id, item);
-        } else {
-          const localTs = Number(item.updatedAt || 0);
-          const srvTs = Number(srv.updatedAt || 0);
-          if (localTs > srvTs) {
-            map.set(item.id, { ...srv, ...item });
-          }
-        }
-      });
-      return Array.from(map.values());
+    function applyServerSnapshot(data) {
+      if (!data) return;
+      const dirty = state.sheets.dirtyIds || { devices: [], staff: [], shows: [], damages: [] };
+
+      if (Array.isArray(data.devices) && data.devices.length) {
+        const dirtySet = new Set(dirty.devices || []);
+        const localKeep = state.devices.filter(d => dirtySet.has(d.id));
+        const merged = new Map(data.devices.map(d => [d.id, d]));
+        localKeep.forEach(d => merged.set(d.id, d));
+        state.devices = Array.from(merged.values());
+      }
+      if (Array.isArray(data.staff) && data.staff.length) {
+        const dirtySet = new Set(dirty.staff || []);
+        const localKeep = state.staff.filter(s => dirtySet.has(s.id));
+        const merged = new Map(data.staff.map(s => [s.id, s]));
+        localKeep.forEach(s => merged.set(s.id, s));
+        state.staff = Array.from(merged.values());
+      }
+      if (Array.isArray(data.shows)) {
+        const dirtySet = new Set(dirty.shows || []);
+        const localKeep = state.shows.filter(s => dirtySet.has(s.id));
+        const merged = new Map(data.shows.map(s => [s.id, s]));
+        localKeep.forEach(s => merged.set(s.id, s));
+        state.shows = Array.from(merged.values()).sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+      }
+      if (Array.isArray(data.damages)) {
+        const dirtySet = new Set(dirty.damages || []);
+        const localKeep = state.damages.filter(d => dirtySet.has(d.id));
+        const merged = new Map(data.damages.map(d => [d.id, d]));
+        localKeep.forEach(d => merged.set(d.id, d));
+        state.damages = Array.from(merged.values()).sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+      }
     }
+
+    window.manualRefreshFromSheets = async function() {
+      if (!state.sheets.scriptUrl) {
+        openToolsModal();
+        return;
+      }
+      if (hasAnyDirtyIds() || state.sheets.pendingSync) {
+        await pushDirtyChangesNow(false);
+      } else {
+        await pullFromSheetsNow(false);
+      }
+    };
 
     window.pullFromSheetsNow = async function(silent = false) {
       if (!state.sheets.scriptUrl) {
@@ -1987,9 +2071,8 @@
         return false;
       }
       if (isSyncingNow) return false;
-      // Nếu đang có thay đổi cục bộ chưa đẩy lên xong thì ưu tiên đẩy lên trước để không bị kéo bản cũ về đè
-      if (state.sheets.pendingSync) {
-        await syncTwoWayNow(silent);
+      if (hasAnyDirtyIds() || state.sheets.pendingSync) {
+        await pushDirtyChangesNow(silent);
         return true;
       }
       isSyncingNow = true;
@@ -2009,28 +2092,11 @@
         }
         if (!json.ok) throw new Error(json.error || 'Lỗi không xác định từ Apps Script');
 
-        if (json.data) {
-          if (Array.isArray(json.data.devices) && json.data.devices.length) {
-            state.devices = mergeClientRecords(json.data.devices, state.devices);
-          }
-          if (Array.isArray(json.data.staff) && json.data.staff.length) {
-            state.staff = mergeClientRecords(json.data.staff, state.staff);
-          }
-          if (Array.isArray(json.data.shows)) {
-            state.shows = mergeClientRecords(json.data.shows, state.shows);
-            state.shows.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
-          }
-          if (Array.isArray(json.data.damages)) {
-            state.damages = mergeClientRecords(json.data.damages, state.damages);
-            state.damages.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
-          }
-        }
+        applyServerSnapshot(json.data);
 
         const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
         state.sheets.lastSyncedAt = nowTime;
-        if (!state.sheets.pendingSync) {
-          state.sheets.hasCloudSynced = true;
-        }
+        state.sheets.hasCloudSynced = true;
         state.sheets.lastError = '';
         saveState(false);
         saveSheetsSettings();
@@ -2040,7 +2106,7 @@
         if (!document.getElementById('globalModal') || document.getElementById('globalModal').classList.contains('hidden')) {
           switchTab(state.activeTab);
         }
-        if (!silent) showToast('Đã kéo dữ liệu mới nhất từ Google Sheets!', 'success');
+        if (!silent) showToast('Đã cập nhật dữ liệu mới nhất từ Google Sheets!', 'success');
         return true;
       } catch (err) {
         state.sheets.lastError = err.message || 'Không kết nối được Google Sheets';
@@ -2052,19 +2118,36 @@
       }
     };
 
-    window.syncTwoWayNow = async function(silent = false) {
+    window.pushDirtyChangesNow = async function(silent = false) {
       if (!state.sheets.scriptUrl) {
         if (!silent) openToolsModal();
         return;
       }
-      if (isSyncingNow) return;
-      // Bảo vệ chống ghi đè: nếu máy chưa từng kéo dữ liệu từ Sheets về, ưu tiên kéo từ Sheets trước
-      if (!state.sheets.hasCloudSynced && !state.sheets.pendingSync) {
+      // Nếu không có mục nào vừa sửa trên máy này, chỉ kéo dữ liệu mới nhất về (tuyệt đối không gửi đè)
+      if (!hasAnyDirtyIds()) {
         await pullFromSheetsNow(silent);
         return;
       }
+      if (isSyncingNow) return;
       isSyncingNow = true;
       updateSyncStatusUI('syncing');
+
+      const dirty = state.sheets.dirtyIds;
+      const sentSnapshot = {
+        devices: new Set(dirty.devices || []),
+        staff: new Set(dirty.staff || []),
+        shows: new Set(dirty.shows || []),
+        damages: new Set(dirty.damages || [])
+      };
+
+      const deltaPayload = {
+        deltaOnly: true,
+        devices: state.devices.filter(d => sentSnapshot.devices.has(d.id)),
+        staff: state.staff.filter(s => sentSnapshot.staff.has(s.id)),
+        shows: state.shows.filter(s => sentSnapshot.shows.has(s.id)),
+        damages: state.damages.filter(d => sentSnapshot.damages.has(d.id))
+      };
+
       try {
         const res = await fetch(state.sheets.scriptUrl, {
           method: 'POST',
@@ -2072,12 +2155,7 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'syncTwoWay',
-            data: {
-              devices: state.devices,
-              staff: state.staff,
-              shows: state.shows,
-              damages: state.damages
-            }
+            data: deltaPayload
           })
         });
         const rawText = await res.text();
@@ -2089,16 +2167,19 @@
         }
         if (!json.ok) throw new Error(json.error || 'Lỗi đồng bộ Google Sheets');
 
-        if (json.data) {
-          if (Array.isArray(json.data.devices) && json.data.devices.length) state.devices = json.data.devices;
-          if (Array.isArray(json.data.staff) && json.data.staff.length) state.staff = json.data.staff;
-          if (Array.isArray(json.data.shows)) state.shows = json.data.shows;
-          if (Array.isArray(json.data.damages)) state.damages = json.data.damages;
-        }
+        // Chỉ xóa các ID đã gửi thành công khỏi hàng chờ
+        state.sheets.dirtyIds = {
+          devices: (state.sheets.dirtyIds.devices || []).filter(id => !sentSnapshot.devices.has(id)),
+          staff: (state.sheets.dirtyIds.staff || []).filter(id => !sentSnapshot.staff.has(id)),
+          shows: (state.sheets.dirtyIds.shows || []).filter(id => !sentSnapshot.shows.has(id)),
+          damages: (state.sheets.dirtyIds.damages || []).filter(id => !sentSnapshot.damages.has(id))
+        };
+
+        applyServerSnapshot(json.data);
 
         const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
         state.sheets.lastSyncedAt = nowTime;
-        state.sheets.pendingSync = false;
+        state.sheets.pendingSync = hasAnyDirtyIds();
         state.sheets.hasCloudSynced = true;
         state.sheets.lastError = '';
         saveState(false);
@@ -2106,7 +2187,7 @@
         if (!document.getElementById('globalModal') || document.getElementById('globalModal').classList.contains('hidden')) {
           switchTab(state.activeTab);
         }
-        if (!silent) showToast('Đồng bộ 2 chiều với Google Sheets thành công!', 'success');
+        if (!silent) showToast('Đã đồng bộ dữ liệu mới nhất với Google Sheets!', 'success');
       } catch (err) {
         state.sheets.lastError = err.message || 'Không kết nối được Google Sheets';
         saveSheetsSettings();
@@ -2116,9 +2197,8 @@
       }
     };
 
-    // =========================================================================
-    // 12. ĐIỀU HƯỚNG TAB, MODAL & TIỆN ÍCH
-    // =========================================================================
+    window.syncTwoWayNow = window.manualRefreshFromSheets;
+
     window.switchTab = function(tabName) {
       state.activeTab = tabName;
       ['inventory', 'shows', 'audit', 'damages'].forEach(t => {
@@ -2127,9 +2207,8 @@
       });
       document.querySelectorAll('.nav-btn').forEach(btn => {
         const active = btn.dataset.tab === tabName;
-        btn.className = `nav-btn flex flex-col items-center justify-center gap-1 relative ${active ? 'text-blue-600 font-bold' : 'text-slate-500 font-medium'}`;
+        btn.className = `nav-btn flex flex-col items-center justify-center gap-1 ${active ? 'text-blue-600 font-bold' : 'text-slate-500 font-medium'} relative`;
       });
-
       if (tabName === 'inventory') renderDevices();
       else if (tabName === 'shows') renderShows();
       else if (tabName === 'audit') renderAuditTab();
@@ -2137,7 +2216,6 @@
     };
 
     function openModal(htmlContent) {
-      stopQrScanner();
       const modal = document.getElementById('globalModal');
       const card = document.getElementById('globalModalCard');
       if (!modal || !card) return;
@@ -2185,26 +2263,26 @@
       renderDevices();
 
       if (state.sheets.scriptUrl) {
-        if (state.sheets.pendingSync) {
-          await syncTwoWayNow(true);
+        if (hasAnyDirtyIds() || state.sheets.pendingSync) {
+          await pushDirtyChangesNow(true);
         } else {
           await pullFromSheetsNow(true);
         }
 
-        // Tự động kéo dữ liệu mới nhất từ Google Sheets mỗi 12 giây để các máy luôn thấy phiếu của nhau
+        // Tự động cập nhật dữ liệu mới nhất từ Google Sheets mỗi 10 giây
         autoPullInterval = setInterval(() => {
           if (document.visibilityState === 'visible' && !isSyncingNow) {
-            if (state.sheets.pendingSync) {
-              syncTwoWayNow(true);
+            if (hasAnyDirtyIds() || state.sheets.pendingSync) {
+              pushDirtyChangesNow(true);
             } else {
               pullFromSheetsNow(true);
             }
           }
-        }, 12000);
+        }, 10000);
 
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible' && !isSyncingNow) {
-            if (state.sheets.pendingSync) syncTwoWayNow(true);
+            if (hasAnyDirtyIds() || state.sheets.pendingSync) pushDirtyChangesNow(true);
             else pullFromSheetsNow(true);
           }
         });
