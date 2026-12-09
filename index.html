@@ -1,527 +1,2641 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" class="dark">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quản lý SKMLED — Xuất Nhập Kho</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/html5-qrcode"></script>
-  <style>
-    body { background-color: #090d16; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
-    @media print {
-      body * { visibility: hidden; }
-      #print-area, #print-area * { visibility: visible; }
-      #print-area { position: absolute; left: 0; top: 0; width: 100%; background: #fff; color: #000; padding: 16px; }
-    }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SKMLED WMS - Quản Lý Kho Thiết Bị Sự Kiện</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Tone.js cho hiệu ứng âm thanh quét mã & cảnh báo -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- HTML5-QRCode cho Camera quét QR/Barcode thật trên điện thoại -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e32',
+                            900: '#0f172a',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+        body {
+            background-color: #090d16;
+            color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        input, textarea, select { user-select: text; }
+        @keyframes scanLine {
+            0% { top: 8%; opacity: 0.3; }
+            50% { top: 92%; opacity: 1; }
+            100% { top: 8%; opacity: 0.3; }
+        }
+        .scanner-laser {
+            position: absolute;
+            left: 5%;
+            right: 5%;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #3b82f6, #10b981, #3b82f6, transparent);
+            box-shadow: 0 0 14px #10b981, 0 0 24px #3b82f6;
+            animation: scanLine 2.2s infinite ease-in-out;
+        }
+        @media print {
+            body { background: #ffffff !important; color: #000000 !important; }
+            .no-print { display: none !important; }
+            #printArea { display: block !important; position: static !important; background: white !important; color: black !important; padding: 0 !important; }
+        }
+    </style>
 </head>
-<body class="min-h-screen">
-  <div id="app" class="max-w-7xl mx-auto p-4 md:p-6 space-y-5">
-    <!-- Thanh đầu trang -->
-    <header class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-3">
-      <div class="flex items-center gap-3">
-        <div class="bg-amber-400 text-slate-950 font-black px-2.5 py-1 rounded-lg tracking-wider text-sm">SKM LED</div>
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="font-bold text-white">Quản lý SKMLED</span>
-            <span id="role-badge" class="text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Quản lý</span>
-          </div>
-          <div id="sync-status" class="text-xs text-emerald-400">Đã nạp 68 thiết bị sẵn sàng</div>
-        </div>
-      </div>
-      <div class="flex items-center gap-2 flex-wrap">
-        <input id="gas-url-input" type="text" placeholder="Dán link Google Apps Script (/exec)..." class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 w-64 md:w-80" />
-        <button onclick="saveGasUrl()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700">Lưu link</button>
-        <button onclick="syncWithSheet()" class="bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-semibold px-3 py-2 rounded-xl border border-emerald-500/40">↻ Đồng bộ</button>
-        <button onclick="resetToInitialDevices()" class="bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700">Nạp lại 68 SP</button>
-      </div>
-    </header>
+<body class="min-h-screen flex flex-col items-center justify-center bg-slate-950 text-slate-100 antialiased">
 
-    <!-- Thống kê tổng quan -->
-    <section class="grid grid-cols-2 md:grid-cols-4 gap-3">
-      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 text-center">
-        <div class="text-xs text-slate-400">Mã thiết bị</div>
-        <div id="stat-codes" class="text-2xl font-bold text-white mt-1">0</div>
-      </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 text-center">
-        <div class="text-xs text-slate-400">Sẵn sàng</div>
-        <div id="stat-ready" class="text-2xl font-bold text-emerald-400 mt-1">0</div>
-      </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 text-center">
-        <div class="text-xs text-slate-400">Đang đi show</div>
-        <div id="stat-show" class="text-2xl font-bold text-sky-400 mt-1">0</div>
-      </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 text-center">
-        <div class="text-xs text-slate-400">Đang hỏng</div>
-        <div id="stat-damage" class="text-2xl font-bold text-rose-400 mt-1">0</div>
-      </div>
-    </section>
+    <!-- Khung ứng dụng Mobile-First -->
+    <div id="appShell" class="w-full max-w-md min-h-screen bg-slate-900 border-x border-slate-800/80 shadow-2xl flex flex-col relative overflow-x-hidden">
 
-    <!-- Điều hướng tab -->
-    <nav class="flex items-center gap-2 flex-wrap">
-      <button onclick="switchTab('kho')" id="tab-kho" class="px-4 py-2 rounded-xl text-sm font-semibold bg-amber-400 text-slate-950">Kho đồ</button>
-      <button onclick="switchTab('show')" id="tab-show" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-slate-300 border border-slate-800">Phiếu Show</button>
-      <button onclick="switchTab('hong')" id="tab-hong" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-slate-300 border border-slate-800">Báo hỏng</button>
-    </nav>
-
-    <!-- Tab Kho đồ -->
-    <main id="view-kho" class="space-y-4">
-      <div class="flex flex-wrap items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-2xl p-3">
-        <input id="search-input" oninput="renderDevices()" type="text" placeholder="Tìm tên thiết bị, mã SKM-001, vị trí kho..." class="flex-1 min-w-[220px] bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white" />
-        <button onclick="openQrModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold px-3.5 py-2 rounded-xl border border-slate-700">Quét QR</button>
-        <select id="category-filter" onchange="renderDevices()" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-200"></select>
-        <button onclick="openAddDeviceModal()" class="bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-bold px-4 py-2 rounded-xl">+ Thêm SP</button>
-      </div>
-
-      <div id="devices-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
-    </main>
-
-    <!-- Tab Phiếu Show -->
-    <section id="view-show" class="hidden space-y-4 bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
-      <div class="flex flex-wrap justify-between items-center gap-2">
-        <h2 class="text-base font-bold text-white">Danh sách phiếu xuất / nhập show</h2>
-        <button onclick="createDemoShow()" class="bg-amber-400 text-slate-950 text-xs font-bold px-3 py-2 rounded-xl">+ Tạo phiếu show nhanh</button>
-      </div>
-      <div id="shows-list" class="space-y-2 text-sm text-slate-300">Chưa có phiếu show nào.</div>
-    </section>
-
-    <!-- Tab Báo hỏng -->
-    <section id="view-hong" class="hidden space-y-4 bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
-      <h2 class="text-base font-bold text-white">Danh sách thiết bị báo hỏng</h2>
-      <div id="damages-list" class="space-y-2 text-sm text-slate-300">Chưa có phiếu báo hỏng nào.</div>
-    </section>
-  </div>
-
-  <!-- Modal thêm thiết bị -->
-  <div id="add-device-modal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 w-full max-w-md space-y-3">
-      <h3 class="font-bold text-white text-base">Thêm thiết bị mới</h3>
-      <input id="new-dev-id" type="text" placeholder="Mã thiết bị (vd: SKM-069)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
-      <input id="new-dev-name" type="text" placeholder="Tên thiết bị" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
-      <input id="new-dev-cat" type="text" placeholder="Phân loại (vd: ĐỒ KỸ THUẬT)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
-      <div class="grid grid-cols-2 gap-2">
-        <input id="new-dev-unit" type="text" placeholder="Đơn vị tính (Cái/Thùng/Sợi)" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
-        <input id="new-dev-qty" type="number" placeholder="Tổng số lượng" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
-      </div>
-      <input id="new-dev-note" type="text" placeholder="Thông số / Vị trí kho" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
-      <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeAddDeviceModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs">Hủy</button>
-        <button onclick="addDevice()" class="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs">Lưu thiết bị</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal quét QR -->
-  <div id="qr-modal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 w-full max-w-md space-y-3">
-      <div class="flex justify-between items-center">
-        <h3 class="font-bold text-white text-sm">Quét mã QR thiết bị</h3>
-        <button onclick="closeQrModal()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800">Đóng</button>
-      </div>
-      <div id="qr-reader" class="w-full rounded-xl overflow-hidden bg-black"></div>
-    </div>
-  </div>
-
-  <div id="print-area" class="hidden"></div>
-
-  <script>
-    const STORAGE_KEYS = {
-      DEVICES: 'skmled_devices_v2',
-      SHOWS: 'skmled_shows_v2',
-      DAMAGES: 'skmled_damages_v2',
-      GAS_URL: 'skmled_gas_url_v2'
-    };
-
-    const INITIAL_DEVICES = [
-      { id: "SKM-001", qrCode: "SKM-001", name: "LED P4 OUTDOOR thùng đen", category: "LED P4 OUTDOOR", unit: "Thùng", totalQty: 65, location: "Khu A - Kệ LED Outdoor", note: "KT: 110*73*62(110*145*62), 120kg, 113100W, 487.5A, 195m | Vị trí: Khu A - Kệ LED Outdoor", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-002", qrCode: "SKM-002", name: "LED P4 OUTDOOR thùng cam", category: "LED P4 OUTDOOR", unit: "Thùng", totalQty: 57, location: "Khu A - Kệ LED Outdoor", note: "120kg, 99180W, 427.5A, 171m | Vị trí: Khu A - Kệ LED Outdoor", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-003", qrCode: "SKM-003", name: "LED P3.91 InDoor", category: "LED P3.91 INDOOR", unit: "Thùng", totalQty: 50, location: "Khu A - Kệ LED Indoor", note: "85kg, 100m | Vị trí: Khu A - Kệ LED Indoor", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-004", qrCode: "SKM-004", name: "EC40", category: "ĐỒ KỸ THUẬT", unit: "Cái", totalQty: 2, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-005", qrCode: "SKM-005", name: "750H", category: "ĐỒ KỸ THUẬT", unit: "Cái", totalQty: 1, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-006", qrCode: "SKM-006", name: "MT 700", category: "ĐỒ KỸ THUẬT", unit: "Cái", totalQty: 9, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-007", qrCode: "SKM-007", name: "W2000", category: "ĐỒ KỸ THUẬT", unit: "Cái", totalQty: 1, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-008", qrCode: "SKM-008", name: "605S", category: "ĐỒ KỸ THUẬT", unit: "Cái", totalQty: 1, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-009", qrCode: "SKM-009", name: "Vc4", category: "ĐỒ KỸ THUẬT", unit: "Cái", totalQty: 1, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-010", qrCode: "SKM-010", name: "Bộ Quang 18Gb", category: "ĐỒ KỸ THUẬT", unit: "Bộ", totalQty: 2, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-011", qrCode: "SKM-011", name: "Bộ Quang HDMI HOLINK", category: "ĐỒ KỸ THUẬT", unit: "Bộ", totalQty: 1, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-012", qrCode: "SKM-012", name: "Bộ Quang SDI HOLINK", category: "ĐỒ KỸ THUẬT", unit: "Bộ", totalQty: 1, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-013", qrCode: "SKM-013", name: "Cue", category: "ĐỒ KỸ THUẬT", unit: "Cái", totalQty: 1, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-014", qrCode: "SKM-014", name: "Tivi", category: "ĐỒ KỸ THUẬT", unit: "Cái", totalQty: 1, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-015", qrCode: "SKM-015", name: "Box FPT", category: "ĐỒ KỸ THUẬT", unit: "Cái", totalQty: 1, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-016", qrCode: "SKM-016", name: "Ổ Điện", category: "ĐỒ KỸ THUẬT", unit: "Cái", totalQty: 6, location: "Khu B - Tủ Kỹ Thuật", note: "Vị trí: Khu B - Tủ Kỹ Thuật", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-017", qrCode: "SKM-017", name: "Dây Nguồn Cầu LED Outdoor P4", category: "DÂY NGUỒN LED", unit: "Sợi", totalQty: 660, location: "Khu C - Kệ Dây Nguồn", note: "Vị trí: Khu C - Kệ Dây Nguồn", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-018", qrCode: "SKM-018", name: "Dây Nguồn Cầu LED Indoor P3", category: "DÂY NGUỒN LED", unit: "Sợi", totalQty: 295, location: "Khu C - Kệ Dây Nguồn", note: "Vị trí: Khu C - Kệ Dây Nguồn", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-019", qrCode: "SKM-019", name: "Dây Nguồn Cầu LED 1,2m (2 Đầu Xanh)", category: "DÂY NGUỒN LED", unit: "Sợi", totalQty: 11, location: "Khu C - Kệ Dây Nguồn", note: "Vị trí: Khu C - Kệ Dây Nguồn", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-020", qrCode: "SKM-020", name: "Dây Nguồn Cầu LED 1,2m (2 Đầu Trắng)", category: "DÂY NGUỒN LED", unit: "Sợi", totalQty: 9, location: "Khu C - Kệ Dây Nguồn", note: "Vị trí: Khu C - Kệ Dây Nguồn", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-021", qrCode: "SKM-021", name: "Dây Nguồn Cái LED (Đầu Xanh)", category: "DÂY NGUỒN LED", unit: "Sợi", totalQty: 32, location: "Khu C - Kệ Dây Nguồn", note: "Vị trí: Khu C - Kệ Dây Nguồn", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-022", qrCode: "SKM-022", name: "Dây Nguồn Cái LED (Đầu Trắng)", category: "DÂY NGUỒN LED", unit: "Sợi", totalQty: 12, location: "Khu C - Kệ Dây Nguồn", note: "Vị trí: Khu C - Kệ Dây Nguồn", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-023", qrCode: "SKM-023", name: "Dây Tín Hiệu Ngắn 1m (Đen mới)", category: "DÂY MẠNG CẦU LED", unit: "Sợi", totalQty: 700, location: "Khu C - Kệ Dây Tín Hiệu", note: "Vị trí: Khu C - Kệ Dây Tín Hiệu", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-024", qrCode: "SKM-024", name: "Dây Tín Hiệu Ngắn 2m ( Đen mới)", category: "DÂY MẠNG CẦU LED", unit: "Sợi", totalQty: 100, location: "Khu C - Kệ Dây Tín Hiệu", note: "Vị trí: Khu C - Kệ Dây Tín Hiệu", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-025", qrCode: "SKM-025", name: "Dây Tín Hiệu Ngắn 1m (Xanh cũ)", category: "DÂY MẠNG CẦU LED", unit: "Sợi", totalQty: 210, location: "Khu C - Kệ Dây Tín Hiệu", note: "Vị trí: Khu C - Kệ Dây Tín Hiệu", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-026", qrCode: "SKM-026", name: "Dây Tín Hiệu Dài 100m", category: "DÂY MẠNG", unit: "Sợi", totalQty: 18, location: "Khu C - Kệ Dây Tín Hiệu", note: "Vị trí: Khu C - Kệ Dây Tín Hiệu", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-027", qrCode: "SKM-027", name: "Dây Tín Hiệu Dài 50m", category: "DÂY MẠNG", unit: "Sợi", totalQty: 0, location: "Khu C - Kệ Dây Tín Hiệu", note: "Vị trí: Khu C - Kệ Dây Tín Hiệu", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-028", qrCode: "SKM-028", name: "Dây Tín Hiệu Dài 20m", category: "DÂY MẠNG", unit: "Sợi", totalQty: 15, location: "Khu C - Kệ Dây Tín Hiệu", note: "Vị trí: Khu C - Kệ Dây Tín Hiệu", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-029", qrCode: "SKM-029", name: "Dây Nguồn Nối 15m", category: "Dây Nguồn Nối", unit: "Sợi", totalQty: 20, location: "Khu C - Kệ Dây Nguồn", note: "Vị trí: Khu C - Kệ Dây Nguồn", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-030", qrCode: "SKM-030", name: "Dây Nguồn Nối 50m", category: "Dây Nguồn Nối", unit: "Sợi", totalQty: 4, location: "Khu C - Kệ Dây Nguồn", note: "Vị trí: Khu C - Kệ Dây Nguồn", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-031", qrCode: "SKM-031", name: "Dây Tải 5x10mm - 50m", category: "DÂY TẢI ĐIỆN", unit: "Sợi", totalQty: 2, location: "Khu C - Kệ Dây Tải & Tủ Điện", note: "Vị trí: Khu C - Kệ Dây Tải & Tủ Điện", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-032", qrCode: "SKM-032", name: "Dây Tải 5x16mm - 100m", category: "DÂY TẢI ĐIỆN", unit: "Sợi", totalQty: 1, location: "Khu C - Kệ Dây Tải & Tủ Điện", note: "Vị trí: Khu C - Kệ Dây Tải & Tủ Điện", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-033", qrCode: "SKM-033", name: "Dây tải 1x50mm - 50m (Cam)", category: "DÂY TẢI ĐIỆN", unit: "Sợi", totalQty: 4, location: "Khu C - Kệ Dây Tải & Tủ Điện", note: "Vị trí: Khu C - Kệ Dây Tải & Tủ Điện", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-034", qrCode: "SKM-034", name: "Dây Tải 5x6mm - 25m", category: "DÂY TẢI ĐIỆN", unit: "Sợi", totalQty: 1, location: "Khu C - Kệ Dây Tải & Tủ Điện", note: "Vị trí: Khu C - Kệ Dây Tải & Tủ Điện", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-035", qrCode: "SKM-035", name: "Dây tải 4x16mm - 30m", category: "DÂY TẢI ĐIỆN", unit: "Sợi", totalQty: 2, location: "Khu C - Kệ Dây Tải & Tủ Điện", note: "Vị trí: Khu C - Kệ Dây Tải & Tủ Điện", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-036", qrCode: "SKM-036", name: "Tủ Điện 11*16a", category: "TỦ ĐIỆN", unit: "Cái", totalQty: 4, location: "Khu C - Kệ Dây Tải & Tủ Điện", note: "Vị trí: Khu C - Kệ Dây Tải & Tủ Điện", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-037", qrCode: "SKM-037", name: "Tủ Điện 10*16a", category: "TỦ ĐIỆN", unit: "Cái", totalQty: 1, location: "Khu C - Kệ Dây Tải & Tủ Điện", note: "Vị trí: Khu C - Kệ Dây Tải & Tủ Điện", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-038", qrCode: "SKM-038", name: "Tủ Điện Sắt 12*16a", category: "TỦ ĐIỆN", unit: "Cái", totalQty: 2, location: "Khu C - Kệ Dây Tải & Tủ Điện", note: "Vị trí: Khu C - Kệ Dây Tải & Tủ Điện", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-039", qrCode: "SKM-039", name: "Bo P4 Outdoor (2)", category: "PHỤ TÙNG LED", unit: "Cái", totalQty: 20, location: "Khu B - Tủ Phụ Tùng LED", note: "Vị trí: Khu B - Tủ Phụ Tùng LED", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-040", qrCode: "SKM-040", name: "Bo P4 Outdoor (3)", category: "PHỤ TÙNG LED", unit: "Cái", totalQty: 48, location: "Khu B - Tủ Phụ Tùng LED", note: "Vị trí: Khu B - Tủ Phụ Tùng LED", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-041", qrCode: "SKM-041", name: "Bo P3 Indoor", category: "PHỤ TÙNG LED", unit: "Cái", totalQty: 0, location: "Khu B - Tủ Phụ Tùng LED", note: "Vị trí: Khu B - Tủ Phụ Tùng LED", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-042", qrCode: "SKM-042", name: "Card P3 Indoor", category: "PHỤ TÙNG LED", unit: "Cái", totalQty: 0, location: "Khu B - Tủ Phụ Tùng LED", note: "Vị trí: Khu B - Tủ Phụ Tùng LED", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-043", qrCode: "SKM-043", name: "Card P4 Outdoor", category: "PHỤ TÙNG LED", unit: "Cái", totalQty: 0, location: "Khu B - Tủ Phụ Tùng LED", note: "Vị trí: Khu B - Tủ Phụ Tùng LED", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-044", qrCode: "SKM-044", name: "Hộp Nguồn Rời P4 Outdoor", category: "PHỤ TÙNG LED", unit: "Cái", totalQty: 10, location: "Khu B - Tủ Phụ Tùng LED", note: "Vị trí: Khu B - Tủ Phụ Tùng LED", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-045", qrCode: "SKM-045", name: "Nguồn P3 Indoor", category: "PHỤ TÙNG LED", unit: "Cái", totalQty: 0, location: "Khu B - Tủ Phụ Tùng LED", note: "Vị trí: Khu B - Tủ Phụ Tùng LED", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-046", qrCode: "SKM-046", name: "Khóa Led Outdoor Cánh Bướm", category: "PHỤ TÙNG LED", unit: "Cái", totalQty: 15, location: "Khu B - Tủ Phụ Tùng LED", note: "Vị trí: Khu B - Tủ Phụ Tùng LED", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-047", qrCode: "SKM-047", name: "Dây Rút Nhựa", category: "PHỤ TÙNG LED", unit: "Bịch", totalQty: 200, location: "Khu B - Tủ Phụ Tùng LED", note: "Vị trí: Khu B - Tủ Phụ Tùng LED", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-048", qrCode: "SKM-048", name: "Khung 2m", category: "KHUNG TRỤ", unit: "Cây", totalQty: 19, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-049", qrCode: "SKM-049", name: "Khung 1m", category: "KHUNG TRỤ", unit: "Cây", totalQty: 11, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-050", qrCode: "SKM-050", name: "Tuýt 3m", category: "KHUNG TRỤ", unit: "Cây", totalQty: 40, location: "Khu D - Bãi Khung Trụ Sắt", note: "Ống Ø49 | Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-051", qrCode: "SKM-051", name: "Xà Gồ 4m", category: "KHUNG TRỤ", unit: "Cây", totalQty: 10, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-052", qrCode: "SKM-052", name: "Xà Gồ 2m", category: "KHUNG TRỤ", unit: "Cây", totalQty: 10, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-053", qrCode: "SKM-053", name: "Máng Heo", category: "KHUNG TRỤ", unit: "Cái", totalQty: 50, location: "Khu D - Bãi Khung Trụ Sắt", note: "Khóa 22 | Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-054", qrCode: "SKM-054", name: "Cùm U M12x170 (Móng Ngựa)", category: "KHUNG TRỤ", unit: "Cái", totalQty: 100, location: "Khu D - Bãi Khung Trụ Sắt", note: "Khóa 19 | Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-055", qrCode: "SKM-055", name: "Cùm Đôi", category: "KHUNG TRỤ", unit: "Cái", totalQty: 100, location: "Khu D - Bãi Khung Trụ Sắt", note: "Khóa 17 | Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-056", qrCode: "SKM-056", name: "Đế 2m", category: "KHUNG TRỤ", unit: "Cái", totalQty: 6, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-057", qrCode: "SKM-057", name: "Đế 1m", category: "KHUNG TRỤ", unit: "Cái", totalQty: 2, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-058", qrCode: "SKM-058", name: "Đôn Chân Đế", category: "KHUNG TRỤ", unit: "Cái", totalQty: 6, location: "Khu D - Bãi Khung Trụ Sắt", note: "40*30*20 | Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-059", qrCode: "SKM-059", name: "Chân Chổi", category: "KHUNG TRỤ", unit: "Cái", totalQty: 24, location: "Khu D - Bãi Khung Trụ Sắt", note: "Khóa 17 | Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-060", qrCode: "SKM-060", name: "Tay Cùm Led mới", category: "KHUNG TRỤ", unit: "Cái", totalQty: 60, location: "Khu D - Bãi Khung Trụ Sắt", note: "Khóa 17 | Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-061", qrCode: "SKM-061", name: "Chân chổi mới", category: "KHUNG TRỤ", unit: "Cái", totalQty: 35, location: "Khu D - Bãi Khung Trụ Sắt", note: "Khóa 19 | Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-062", qrCode: "SKM-062", name: "Dây Rút Sắt", category: "KHUNG TRỤ", unit: "Sợi", totalQty: 300, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-063", qrCode: "SKM-063", name: "Cục Đôn Nhựa", category: "KHUNG TRỤ", unit: "Cái", totalQty: 100, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-064", qrCode: "SKM-064", name: "Dây Kéo Led", category: "KHUNG TRỤ", unit: "Sợi", totalQty: 1, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-065", qrCode: "SKM-065", name: "Ròng Rọc", category: "KHUNG TRỤ", unit: "Cái", totalQty: 1, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-066", qrCode: "SKM-066", name: "Bình Chữa Cháy", category: "KHUNG TRỤ", unit: "Cái", totalQty: 5, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-067", qrCode: "SKM-067", name: "Mâm Sắt", category: "KHUNG TRỤ", unit: "Cái", totalQty: 6, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 },
-      { id: "SKM-068", qrCode: "SKM-068", name: "Bulon + Tán 10x7", category: "KHUNG TRỤ", unit: "Bộ", totalQty: 500, location: "Khu D - Bãi Khung Trụ Sắt", note: "Vị trí: Khu D - Bãi Khung Trụ Sắt", active: true, updatedAt: 1733772420000 }
-    ];
-
-    let state = {
-      devices: [],
-      shows: [],
-      damages: [],
-      gasUrl: ''
-    };
-
-    function loadState() {
-      state.gasUrl = localStorage.getItem(STORAGE_KEYS.GAS_URL) || '';
-      document.getElementById('gas-url-input').value = state.gasUrl;
-
-      const savedDevices = localStorage.getItem(STORAGE_KEYS.DEVICES);
-      if (savedDevices) {
-        try {
-          const parsed = JSON.parse(savedDevices);
-          state.devices = Array.isArray(parsed) && parsed.length ? parsed : INITIAL_DEVICES.slice();
-        } catch (e) {
-          state.devices = INITIAL_DEVICES.slice();
-        }
-      } else {
-        state.devices = INITIAL_DEVICES.slice();
-        localStorage.setItem(STORAGE_KEYS.DEVICES, JSON.stringify(state.devices));
-      }
-
-      try {
-        state.shows = JSON.parse(localStorage.getItem(STORAGE_KEYS.SHOWS) || '[]');
-        state.damages = JSON.parse(localStorage.getItem(STORAGE_KEYS.DAMAGES) || '[]');
-      } catch (e) {
-        state.shows = [];
-        state.damages = [];
-      }
-    }
-
-    function persistState() {
-      localStorage.setItem(STORAGE_KEYS.DEVICES, JSON.stringify(state.devices));
-      localStorage.setItem(STORAGE_KEYS.SHOWS, JSON.stringify(state.shows));
-      localStorage.setItem(STORAGE_KEYS.DAMAGES, JSON.stringify(state.damages));
-    }
-
-    function resetToInitialDevices() {
-      state.devices = INITIAL_DEVICES.slice();
-      persistState();
-      populateCategories();
-      renderAll();
-      setStatus('Đã nạp lại 68 thiết bị gốc SKM-001 → SKM-068', 'text-amber-300');
-    }
-
-    function setStatus(msg, cls = 'text-emerald-400') {
-      const el = document.getElementById('sync-status');
-      el.className = 'text-xs ' + cls;
-      el.textContent = msg;
-    }
-
-    function saveGasUrl() {
-      const url = document.getElementById('gas-url-input').value.trim();
-      state.gasUrl = url;
-      localStorage.setItem(STORAGE_KEYS.GAS_URL, url);
-      setStatus(url ? 'Đã lưu link Apps Script' : 'Đã xóa link Apps Script', 'text-sky-400');
-    }
-
-    function computeDeviceCounts(device) {
-      let inShow = 0;
-      let inDamage = 0;
-      state.shows.forEach(s => {
-        if (s.status === 'Đang đi show' && Array.isArray(s.items)) {
-          s.items.forEach(it => {
-            if (it.deviceId === device.id) inShow += Number(it.qty) || 0;
-          });
-        }
-      });
-      state.damages.forEach(dm => {
-        if (dm.status !== 'Đã sửa xong' && dm.deviceId === device.id) {
-          inDamage += Number(dm.qty) || 0;
-        }
-      });
-      const total = Number(device.totalQty) || 0;
-      const ready = Math.max(0, total - inShow - inDamage);
-      return { total, inShow, inDamage, ready };
-    }
-
-    function populateCategories() {
-      const select = document.getElementById('category-filter');
-      const current = select.value;
-      const cats = Array.from(new Set(state.devices.map(d => d.category || 'Khác')));
-      select.innerHTML = `<option value="">Tất cả danh mục (${cats.length})</option>` +
-        cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
-      if (cats.includes(current)) select.value = current;
-    }
-
-    function renderStats() {
-      const activeDevs = state.devices.filter(d => d.active !== false);
-      let readySum = 0, showSum = 0, dmgSum = 0;
-      activeDevs.forEach(d => {
-        const c = computeDeviceCounts(d);
-        readySum += c.ready;
-        showSum += c.inShow;
-        dmgSum += c.inDamage;
-      });
-      document.getElementById('stat-codes').textContent = activeDevs.length;
-      document.getElementById('stat-ready').textContent = readySum;
-      document.getElementById('stat-show').textContent = showSum;
-      document.getElementById('stat-damage').textContent = dmgSum;
-    }
-
-    function renderDevices() {
-      const q = document.getElementById('search-input').value.trim().toLowerCase();
-      const cat = document.getElementById('category-filter').value;
-      const grid = document.getElementById('devices-grid');
-
-      const filtered = state.devices.filter(d => {
-        if (d.active === false) return false;
-        if (cat && d.category !== cat) return false;
-        if (!q) return true;
-        return (
-          String(d.id).toLowerCase().includes(q) ||
-          String(d.name).toLowerCase().includes(q) ||
-          String(d.category).toLowerCase().includes(q) ||
-          String(d.note || '').toLowerCase().includes(q)
-        );
-      });
-
-      if (!filtered.length) {
-        grid.innerHTML = '<div class="col-span-full text-center text-slate-400 py-8">Không tìm thấy thiết bị phù hợp.</div>';
-        return;
-      }
-
-      grid.innerHTML = filtered.map(d => {
-        const c = computeDeviceCounts(d);
-        return `
-          <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <div class="flex items-center gap-2 text-xs">
-                  <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">${escapeHtml(d.id)}</span>
-                  <span class="text-slate-400">${escapeHtml(d.category)}</span>
+        <!-- ========================================================= -->
+        <!-- 1. MÀN HÌNH ĐĂNG NHẬP BẢO MẬT (10 NHÂN SỰ SKMLED)         -->
+        <!-- ========================================================= -->
+        <div id="loginScreen" class="flex-1 flex flex-col justify-between p-5 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950">
+            <!-- Header Logo SKMLED -->
+            <div class="pt-3 pb-1 flex flex-col items-center justify-center text-center">
+                <div class="relative inline-flex items-center justify-center mb-2">
+                    <div class="absolute -inset-2 rounded-3xl bg-sky-500/15 blur-xl pointer-events-none"></div>
+                    <svg class="w-48 h-14 relative" viewBox="0 0 240 68" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo SKMLED">
+                        <defs>
+                            <linearGradient id="skmPanelGrad" x1="6" y1="6" x2="62" y2="62" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#0ea5e9"/>
+                                <stop offset="100%" stop-color="#0369a1"/>
+                            </linearGradient>
+                            <linearGradient id="ledTextGrad" x1="152" y1="16" x2="232" y2="48" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#fbbf24"/>
+                                <stop offset="100%" stop-color="#f59e0b"/>
+                            </linearGradient>
+                        </defs>
+                        <!-- Khung module màn hình LED ma trận 3x3 -->
+                        <rect x="6" y="8" width="52" height="52" rx="14" fill="#0f172a" stroke="url(#skmPanelGrad)" stroke-width="2.5"/>
+                        <rect x="12" y="14" width="40" height="40" rx="9" fill="#090d16"/>
+                        <!-- Điểm ảnh LED phát sáng -->
+                        <circle cx="21" cy="23" r="3.2" fill="#38bdf8"/>
+                        <circle cx="32" cy="23" r="3.2" fill="#0ea5e9"/>
+                        <circle cx="43" cy="23" r="3.2" fill="#38bdf8"/>
+                        <circle cx="21" cy="34" r="3.2" fill="#0ea5e9"/>
+                        <circle cx="32" cy="34" r="3.6" fill="#f59e0b"/>
+                        <circle cx="43" cy="34" r="3.2" fill="#0ea5e9"/>
+                        <circle cx="21" cy="45" r="3.2" fill="#38bdf8"/>
+                        <circle cx="32" cy="45" r="3.2" fill="#0ea5e9"/>
+                        <circle cx="43" cy="45" r="3.2" fill="#fbbf24"/>
+                        <!-- Chữ thương hiệu SKM + LED -->
+                        <text x="70" y="42" fill="#ffffff" font-family="Inter, sans-serif" font-weight="800" font-size="30" letter-spacing="-0.5">SKM</text>
+                        <text x="142" y="42" fill="url(#ledTextGrad)" font-family="Inter, sans-serif" font-weight="800" font-size="30" letter-spacing="-0.5">LED</text>
+                        <!-- Đường gạch nhấn bên dưới chữ -->
+                        <rect x="70" y="49" width="66" height="3" rx="1.5" fill="#0ea5e9"/>
+                        <rect x="140" y="49" width="62" height="3" rx="1.5" fill="#f59e0b"/>
+                    </svg>
                 </div>
-                <div class="font-bold text-white text-base mt-1">${escapeHtml(d.name)}</div>
-                ${d.note ? `<div class="text-xs text-slate-400 mt-0.5">${escapeHtml(d.note)}</div>` : ''}
-              </div>
-              <div class="text-right shrink-0">
-                <div class="text-lg font-extrabold text-emerald-400">${c.ready}<span class="text-slate-400 font-semibold">/${c.total}</span></div>
-                <div class="text-xs text-slate-400">${escapeHtml(d.unit)} sẵn sàng</div>
-              </div>
+                <p class="text-[11px] font-bold tracking-[0.2em] uppercase text-slate-400">KHO THIẾT BỊ &amp; SỰ KIỆN</p>
             </div>
-            <div class="flex items-center justify-between text-xs pt-2 border-t border-slate-800/80">
-              <div class="flex gap-3">
-                <span class="text-sky-400">Đi show: <b>${c.inShow}</b></span>
-                <span class="text-rose-400">Hỏng: <b>${c.inDamage}</b></span>
-              </div>
-              <button onclick="printDeviceSlip('${escapeAttr(d.id)}')" class="text-slate-300 hover:text-white underline">In phiếu</button>
+
+            <!-- Chọn tài khoản nhân sự & Bàn phím PIN -->
+            <div class="my-2.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <label class="text-xs font-bold uppercase tracking-wider text-slate-400">1. Chọn nhân sự (10 thành viên)</label>
+                    <span id="selectedRoleBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Chưa chọn</span>
+                </div>
+
+                <!-- Dropdown chọn nhanh + Lưới thẻ 10 nhân sự -->
+                <select id="staffDropdown" onchange="selectStaffForLogin(this.value)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white focus:border-sky-500 focus:outline-none">
+                    <option value="">-- Chạm để chọn nhanh họ tên nhân sự --</option>
+                </select>
+
+                <div id="staffGrid" class="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto pr-1">
+                    <!-- Render 10 nhân sự từ tab Nhân sự -->
+                </div>
+
+                <!-- Màn hình hiển thị mã PIN -->
+                <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-2.5 text-center">
+                    <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1 px-1">
+                        <span>Mã PIN bảo mật</span>
+                    </div>
+                    <div id="pinDots" class="flex items-center justify-center gap-2 h-7">
+                        <span class="w-3 h-3 rounded-full bg-slate-800 border border-slate-600"></span>
+                        <span class="w-3 h-3 rounded-full bg-slate-800 border border-slate-600"></span>
+                        <span class="w-3 h-3 rounded-full bg-slate-800 border border-slate-600"></span>
+                        <span class="w-3 h-3 rounded-full bg-slate-800 border border-slate-600"></span>
+                    </div>
+                    <p id="loginErrorMsg" class="text-[11px] text-rose-400 font-medium mt-0.5 min-h-[15px]"></p>
+                </div>
+
+                <!-- Bàn phím số PIN lớn dễ bấm 1 tay -->
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button type="button" onclick="pressPinDigit('1')" class="py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-lg font-bold text-white border border-slate-700/70 transition">1</button>
+                    <button type="button" onclick="pressPinDigit('2')" class="py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-lg font-bold text-white border border-slate-700/70 transition">2</button>
+                    <button type="button" onclick="pressPinDigit('3')" class="py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-lg font-bold text-white border border-slate-700/70 transition">3</button>
+                    <button type="button" onclick="pressPinDigit('4')" class="py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-lg font-bold text-white border border-slate-700/70 transition">4</button>
+                    <button type="button" onclick="pressPinDigit('5')" class="py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-lg font-bold text-white border border-slate-700/70 transition">5</button>
+                    <button type="button" onclick="pressPinDigit('6')" class="py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-lg font-bold text-white border border-slate-700/70 transition">6</button>
+                    <button type="button" onclick="pressPinDigit('7')" class="py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-lg font-bold text-white border border-slate-700/70 transition">7</button>
+                    <button type="button" onclick="pressPinDigit('8')" class="py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-lg font-bold text-white border border-slate-700/70 transition">8</button>
+                    <button type="button" onclick="pressPinDigit('9')" class="py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-lg font-bold text-white border border-slate-700/70 transition">9</button>
+                    <button type="button" onclick="clearPin()" class="py-2.5 rounded-xl bg-slate-850 hover:bg-slate-800 active:scale-95 text-[11px] font-bold uppercase text-amber-400 border border-slate-800 transition">Xóa hết</button>
+                    <button type="button" onclick="pressPinDigit('0')" class="py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-lg font-bold text-white border border-slate-700/70 transition">0</button>
+                    <button type="button" onclick="backspacePin()" class="py-2.5 rounded-xl bg-slate-850 hover:bg-slate-800 active:scale-95 flex items-center justify-center text-slate-300 border border-slate-800 transition">
+                        <i data-lucide="delete" class="w-5 h-5"></i>
+                    </button>
+                </div>
             </div>
-          </div>
-        `;
-      }).join('');
-    }
 
-    function renderShows() {
-      const el = document.getElementById('shows-list');
-      if (!state.shows.length) {
-        el.textContent = 'Chưa có phiếu show nào.';
-        return;
-      }
-      el.innerHTML = state.shows.map(s => `
-        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex justify-between items-center">
-          <div>
-            <div class="font-bold text-white">${escapeHtml(s.id)} — ${escapeHtml(s.name)}</div>
-            <div class="text-xs text-slate-400">${escapeHtml(s.location || '')} • ${escapeHtml(s.status)}</div>
-          </div>
-          <span class="text-xs text-sky-400">${(s.items || []).length} loại thiết bị</span>
+            <!-- Nút đăng nhập -->
+            <div class="pb-2 pt-1">
+                <button type="button" onclick="attemptLogin()" class="w-full py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-500 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-sky-950/60 flex items-center justify-center gap-2 transition">
+                    <i data-lucide="unlock" class="w-4 h-4"></i>
+                    <span>ĐĂNG NHẬP HỆ THỐNG</span>
+                </button>
+            </div>
         </div>
-      `).join('');
-    }
 
-    function renderDamages() {
-      const el = document.getElementById('damages-list');
-      if (!state.damages.length) {
-        el.textContent = 'Chưa có phiếu báo hỏng nào.';
-        return;
-      }
-      el.innerHTML = state.damages.map(dm => `
-        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex justify-between items-center">
-          <div>
-            <div class="font-bold text-white">${escapeHtml(dm.deviceName)} (${escapeHtml(dm.deviceId)})</div>
-            <div class="text-xs text-slate-400">SL: ${dm.qty} • ${escapeHtml(dm.description || '')}</div>
-          </div>
-          <span class="text-xs text-rose-400">${escapeHtml(dm.status)}</span>
+        <!-- ========================================================= -->
+        <!-- 2. GIAO DIỆN LÀM VIỆC CHÍNH SAU ĐĂNG NHẬP (#mainApp)       -->
+        <!-- ========================================================= -->
+        <div id="mainApp" class="hidden flex-1 flex flex-col bg-slate-900 min-h-screen">
+            <!-- Thanh Header Cố Định Trên Cùng -->
+            <header class="sticky top-0 z-30 bg-slate-950/95 backdrop-blur-md border-b border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2 no-print">
+                <div class="min-w-0 flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center shrink-0">
+                        <i data-lucide="layers" class="w-5 h-5 text-sky-400"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span id="currentUserName" class="text-xs font-extrabold text-white truncate">Nhân sự SKMLED</span>
+                            <span id="currentUserRoleTag" class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40 shrink-0">NHÂN VIÊN</span>
+                        </div>
+                        <button type="button" onclick="openSyncTabDirectly()" class="flex items-center gap-1.5 text-[10px] mt-0.5 text-left">
+                            <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+                            <span id="syncStatusText" class="text-emerald-300 truncate">Đã kết nối Google Sheets</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="triggerManualSync()" title="Đồng bộ Google Sheets" class="p-2 rounded-xl bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-emerald-400">
+                        <i id="syncIcon" data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" onclick="openQrScanner('global')" title="Quét QR tra cứu nhanh" class="p-2 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300">
+                        <i data-lucide="qr-code" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" onclick="logout()" title="Đăng xuất" class="p-2 rounded-xl bg-slate-850 hover:bg-rose-950/60 border border-slate-700/80 text-rose-400">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Vùng Nội Dung Các Tab -->
+            <main class="flex-1 p-3.5 pb-24 space-y-4 overflow-y-auto">
+
+                <!-- TAB 1: TỔNG QUAN KHO (DASHBOARD) -->
+                <section id="tab-dashboard" class="space-y-4">
+                    <!-- 4 Thẻ KPI Tổng Hợp -->
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3">
+                            <div class="flex items-center justify-between text-slate-400 text-[11px]">
+                                <span>Tổng tài sản kho</span>
+                                <i data-lucide="package" class="w-4 h-4 text-sky-400"></i>
+                            </div>
+                            <div id="kpiTotal" class="text-xl font-mono font-extrabold text-white mt-1">0</div>
+                            <div id="kpiSkuCount" class="text-[10px] text-sky-400 mt-0.5">68 mã thiết bị</div>
+                        </div>
+
+                        <div class="bg-slate-850 border border-emerald-500/30 rounded-2xl p-3">
+                            <div class="flex items-center justify-between text-emerald-400 text-[11px]">
+                                <span>Sẵn sàng tại kho</span>
+                                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                            </div>
+                            <div id="kpiReady" class="text-xl font-mono font-extrabold text-emerald-400 mt-1">0</div>
+                            <div class="text-[10px] text-slate-400 mt-0.5">Đủ điều kiện xuất show</div>
+                        </div>
+
+                        <div class="bg-slate-850 border border-amber-500/30 rounded-2xl p-3">
+                            <div class="flex items-center justify-between text-amber-400 text-[11px]">
+                                <span>Đang đi show</span>
+                                <i data-lucide="truck" class="w-4 h-4"></i>
+                            </div>
+                            <div id="kpiOut" class="text-xl font-mono font-extrabold text-amber-300 mt-1">0</div>
+                            <div id="kpiActiveShowCount" class="text-[10px] text-amber-400/80 mt-0.5">0 phiếu đang chạy</div>
+                        </div>
+
+                        <div class="bg-slate-850 border border-rose-500/30 rounded-2xl p-3">
+                            <div class="flex items-center justify-between text-rose-400 text-[11px]">
+                                <span>Đang hỏng / Bảo trì</span>
+                                <i data-lucide="wrench" class="w-4 h-4"></i>
+                            </div>
+                            <div id="kpiDamaged" class="text-xl font-mono font-extrabold text-rose-400 mt-1">0</div>
+                            <div id="kpiRepairTicketCount" class="text-[10px] text-rose-300/80 mt-0.5">0 phiếu chờ sửa</div>
+                        </div>
+                    </div>
+
+                    <!-- Phân Bổ Theo 4 Khu Vực Kho Thực Tế -->
+                    <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                                <i data-lucide="warehouse" class="w-4 h-4 text-sky-400"></i>
+                                <span>4 Khu Vực Kho Thực Tế</span>
+                            </h2>
+                            <span class="text-[10px] text-slate-400">Chạm để lọc</span>
+                        </div>
+                        <div id="zoneSummaryGrid" class="space-y-2"></div>
+                    </div>
+
+                    <!-- Tồn Kho Theo Nhóm Phân Loại -->
+                    <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                            <i data-lucide="grid" class="w-4 h-4 text-emerald-400"></i>
+                            <span>Tồn Kho Theo Nhóm Phân Loại</span>
+                        </h2>
+                        <div id="categorySummaryGrid" class="grid grid-cols-2 gap-2"></div>
+                    </div>
+
+                    <!-- Cảnh Báo Vận Hành & Định Mức -->
+                    <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                                <i data-lucide="bell-ring" class="w-4 h-4 text-amber-400"></i>
+                                <span>Cảnh Báo Định Mức & Hạn Trả</span>
+                            </h2>
+                            <span id="alertCountBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">0</span>
+                        </div>
+                        <div id="dashboardAlertsList" class="space-y-2 max-h-52 overflow-y-auto pr-0.5"></div>
+                    </div>
+
+                    <!-- Phiếu Show Đang Chạy -->
+                    <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                                <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-400"></i>
+                                <span>Phiếu Show Đang Chạy</span>
+                            </h2>
+                            <button type="button" onclick="switchTab('export')" class="text-[11px] font-bold text-sky-400 hover:underline">+ Xuất show mới</button>
+                        </div>
+                        <div id="dashboardActiveShows" class="space-y-2"></div>
+                    </div>
+                </section>
+
+                <!-- TAB 2: LẬP PHIẾU XUẤT SHOW -->
+                <section id="tab-export" class="hidden space-y-3.5">
+                    <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 text-xs">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                            <h2 class="font-bold text-sm text-amber-400 flex items-center gap-1.5">
+                                <i data-lucide="arrow-up-right-square" class="w-4 h-4"></i>
+                                <span>Lập Phiếu Xuất Kho Đi Show</span>
+                            </h2>
+                            <button type="button" id="btnExportPhoto" onclick="openCameraPhotoModal('export_voucher', 'PHIEU-XUAT')" class="px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1">
+                                <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                                <span>Ảnh xuất</span>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="col-span-2">
+                                <label class="text-slate-400 block mb-1">Tên show / Sự kiện *</label>
+                                <input type="text" id="expShowName" placeholder="VD: Sự kiện Lễ Kỷ Niệm SECC Q7..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                            </div>
+                            <div>
+                                <label class="text-slate-400 block mb-1">Khách hàng / Đối tác *</label>
+                                <input type="text" id="expClient" placeholder="VD: HOKO / Tlight / AZ..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                            </div>
+                            <div>
+                                <label class="text-slate-400 block mb-1">Người nhận đi show</label>
+                                <select id="expReceiver" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></select>
+                            </div>
+                            <div>
+                                <label class="text-slate-400 block mb-1">Ngày xuất kho</label>
+                                <input type="date" id="expOutDate" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                            </div>
+                            <div>
+                                <label class="text-slate-400 block mb-1">Ngày trả dự kiến</label>
+                                <input type="date" id="expReturnDate" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                            </div>
+                            <div>
+                                <label class="text-slate-400 block mb-1">Thủ kho giao</label>
+                                <input type="text" id="expDeliverer" readonly class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400">
+                            </div>
+                            <div>
+                                <label class="text-slate-400 block mb-1">Ghi chú xuất</label>
+                                <input type="text" id="expNote" placeholder="Kích thước màn LED, xe tải..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Giỏ Thiết Bị Đã Chọn Xuất -->
+                    <div id="exportCartBox" class="hidden bg-amber-950/30 border border-amber-500/40 rounded-2xl p-3 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-amber-300">Danh sách thiết bị xuất show</span>
+                            <span id="exportCartCount" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">0 mã</span>
+                        </div>
+                        <div id="exportCartItems" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+                        <button type="button" onclick="submitExportVoucher()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow-lg flex items-center justify-center gap-1.5">
+                            <i data-lucide="check-circle" class="w-4 h-4"></i>
+                            <span>XÁC NHẬN XUẤT KHO & TRỪ TỒN</span>
+                        </button>
+                    </div>
+
+                    <!-- Bộ Chọn Thiết Bị Từ Kho -->
+                    <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+                        <div class="flex items-center gap-1.5">
+                            <input type="text" id="exportSearchInput" oninput="renderExportDevicePicker()" placeholder="Tìm mã SKM-001, tên LED, dây tải..." class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white">
+                            <button type="button" onclick="openQrScanner('export')" class="px-3 py-2 rounded-xl bg-sky-600 text-white text-xs font-bold flex items-center gap-1 shrink-0">
+                                <i data-lucide="qr-code" class="w-4 h-4"></i>
+                                <span>Quét</span>
+                            </button>
+                        </div>
+                        <select id="exportZoneFilter" onchange="renderExportDevicePicker()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200"></select>
+                        <div id="exportDevicePickerList" class="space-y-2 max-h-80 overflow-y-auto pr-0.5"></div>
+                    </div>
+                </section>
+
+                <!-- TAB 3: NHẬP TRẢ SHOW & BÁO HỎNG -->
+                <section id="tab-import" class="hidden space-y-3.5">
+                    <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-2xl border border-slate-800">
+                        <button type="button" id="impSubBtn-return" onclick="switchImportSubTab('return')" class="py-2 rounded-xl bg-slate-800 text-emerald-400 text-xs font-bold transition">Nhập Trả Show</button>
+                        <button type="button" id="impSubBtn-repairs" onclick="switchImportSubTab('repairs')" class="py-2 rounded-xl text-slate-400 text-xs font-bold transition">Báo Hỏng & Sửa Chữa</button>
+                    </div>
+
+                    <!-- Sub-view 3A: Nhập trả show -->
+                    <div id="impSubView-return" class="space-y-3">
+                        <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3 space-y-2 text-xs">
+                            <label class="text-slate-400 font-bold block">Chọn phiếu show cần thu hồi về kho</label>
+                            <select id="importShowSelect" onchange="renderImportShowItems()" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold"></select>
+                            <div id="importShowMeta" class="text-[11px] text-slate-300 bg-slate-900/90 p-2.5 rounded-xl border border-slate-800"></div>
+                        </div>
+
+                        <div id="importItemsContainer" class="space-y-2.5"></div>
+
+                        <div id="importSubmitBox" class="hidden pt-1">
+                            <button type="button" onclick="submitImportReturn()" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-lg flex items-center justify-center gap-2">
+                                <i data-lucide="package-check" class="w-4 h-4"></i>
+                                <span>XÁC NHẬN THU HỒI VỀ KHO</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Sub-view 3B: Báo hỏng & Sửa chữa -->
+                    <div id="impSubView-repairs" class="hidden space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-slate-300">Danh sách phiếu lỗi / bảo trì</span>
+                            <button type="button" onclick="openNewDamageModal()" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                                <span>Báo hỏng tại kho</span>
+                            </button>
+                        </div>
+                        <div id="repairTicketsList" class="space-y-2.5"></div>
+                    </div>
+                </section>
+
+                <!-- TAB 4: KIỂM KÊ KHO (BLIND COUNT) -->
+                <section id="tab-audit" class="hidden space-y-3">
+                    <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3 space-y-2.5 text-xs">
+                        <div class="flex items-center justify-between">
+                            <h2 class="font-bold text-purple-300 flex items-center gap-1.5">
+                                <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+                                <span>Kiểm Kê Đối Soát Tồn Kho</span>
+                            </h2>
+                            <button type="button" onclick="openQrScanner('audit')" class="px-2.5 py-1 rounded-xl bg-purple-600 text-white text-[11px] font-bold flex items-center gap-1">
+                                <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+                                <span>Quét đếm</span>
+                            </button>
+                        </div>
+
+                        <select id="auditZoneSelect" onchange="selectAuditZone(this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold"></select>
+
+                        <div class="flex items-center justify-between gap-2 pt-1 text-[11px]">
+                            <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                                <input type="checkbox" id="blindModeToggle" checked onchange="renderAuditList()" class="rounded bg-slate-900 border-slate-600 text-purple-500">
+                                <span>Đếm mù (Ẩn tồn)</span>
+                            </label>
+                            <label class="flex items-center gap-1.5 text-rose-300 cursor-pointer">
+                                <input type="checkbox" id="onlyDiffToggle" onchange="renderAuditList()" class="rounded bg-slate-900 border-slate-600 text-rose-500">
+                                <span>Chỉ hiện mã lệch</span>
+                            </label>
+                        </div>
+                        <div id="auditDiffSummary" class="text-[11px] font-semibold text-purple-300 bg-purple-950/30 border border-purple-500/30 px-2.5 py-1.5 rounded-xl">0 mã lệch</div>
+                    </div>
+
+                    <div id="auditItemsList" class="space-y-2.5 max-h-[52vh] overflow-y-auto pr-0.5"></div>
+                    <div id="auditManagerApprovalBox" class="pt-1"></div>
+                </section>
+
+                <!-- TAB 5: DANH MỤC 68 THIẾT BỊ, ĐỒNG BỘ SHEETS, NHẬT KÝ & BÁO CÁO -->
+                <section id="tab-catalog" class="hidden space-y-3">
+                    <div class="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800 text-[11px]">
+                        <button type="button" id="subBtn-devices" onclick="switchSubCatalog('devices')" class="py-2 rounded-xl bg-slate-800 text-sky-400 font-bold">Thiết Bị</button>
+                        <button type="button" id="subBtn-sync" onclick="switchSubCatalog('sync')" class="py-2 rounded-xl text-slate-400 font-bold">Sheets</button>
+                        <button type="button" id="subBtn-logs" onclick="switchSubCatalog('logs')" class="py-2 rounded-xl text-slate-400 font-bold">Nhật Ký</button>
+                        <button type="button" id="subBtn-reports" onclick="switchSubCatalog('reports')" class="py-2 rounded-xl text-slate-400 font-bold">Báo Cáo</button>
+                    </div>
+
+                    <!-- Sub-view 5A: 68 Thiết Bị -->
+                    <div id="subView-devices" class="space-y-2.5">
+                        <div class="flex items-center gap-1.5">
+                            <input type="text" id="catalogSearchInput" oninput="renderCatalogList()" placeholder="Tìm mã SKM, tên thiết bị, thông số..." class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white">
+                            <button type="button" id="btnAddNewDevice" onclick="openAddDeviceModal()" class="hidden px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shrink-0">+ Thêm</button>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <select id="catalogZoneFilter" onchange="renderCatalogList()" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200"></select>
+                            <label class="flex items-center gap-1.5 text-[11px] text-amber-300 shrink-0 cursor-pointer">
+                                <input type="checkbox" id="catalogLowOnly" onchange="renderCatalogList()" class="rounded bg-slate-900 border-slate-600">
+                                <span>Dưới định mức</span>
+                            </label>
+                        </div>
+                        <div id="catalogListContainer" class="space-y-2"></div>
+                    </div>
+
+                    <!-- Sub-view 5B: Đồng Bộ Google Sheets -->
+                    <div id="subView-sync" class="hidden space-y-3 text-xs">
+                        <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-emerald-400">Kết Nối Google Sheets 2 Chiều</span>
+                                <span id="syncQueueBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Hàng đợi: 0</span>
+                            </div>
+                            <div id="lastSyncInfoBox" class="text-[11px] text-slate-300 bg-slate-900 p-2.5 rounded-xl border border-slate-800"></div>
+                            <div>
+                                <label class="text-slate-400 block mb-1">URL Google Apps Script Web App</label>
+                                <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-[11px]">
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button type="button" onclick="saveAndPullFromSheets()" class="py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold">Kéo từ Sheets</button>
+                                <button type="button" onclick="pushFullToSheets()" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Đẩy lên Sheets</button>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-slate-200">Mã Apps Script (Code.gs)</span>
+                                <button type="button" onclick="copyAppsScriptCode()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 font-bold text-[11px]">Sao chép mã</button>
+                            </div>
+                            <textarea id="gasCodeBox" rows="6" readonly class="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[10px] text-slate-300"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Sub-view 5C: Nhật Ký Biến Động -->
+                    <div id="subView-logs" class="hidden space-y-2">
+                        <div id="auditLogListContainer" class="space-y-2"></div>
+                    </div>
+
+                    <!-- Sub-view 5D: Xuất Báo Cáo CSV & PDF -->
+                    <div id="subView-reports" class="hidden space-y-2.5 text-xs">
+                        <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                            <h3 class="font-bold text-white">Xuất Dữ Liệu CSV Chuẩn Cấu Trúc Sheets</h3>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button type="button" onclick="exportTabCSV('devices')" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-left font-semibold text-sky-300">CSV Tab Thiết bị</button>
+                                <button type="button" onclick="exportTabCSV('shows')" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-left font-semibold text-amber-300">CSV Phiếu Show</button>
+                                <button type="button" onclick="exportTabCSV('repairs')" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-left font-semibold text-rose-300">CSV Báo hỏng</button>
+                                <button type="button" onclick="exportTabCSV('audit')" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-left font-semibold text-purple-300">CSV Kiểm kê</button>
+                            </div>
+                            <button type="button" onclick="openPdfPrintPreview()" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center justify-center gap-1.5">
+                                <i data-lucide="printer" class="w-4 h-4"></i>
+                                <span>Xem & In Biên Bản Tổng Hợp (PDF)</span>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </main>
+
+            <!-- Thanh Điều Hướng Dưới Cùng (Bottom Navigation) -->
+            <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-5 py-1.5 px-1 no-print">
+                <button type="button" id="nav-dashboard" onclick="switchTab('dashboard')" class="flex flex-col items-center justify-center py-1 text-sky-400">
+                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-bold mt-0.5">Tổng quan</span>
+                </button>
+                <button type="button" id="nav-export" onclick="switchTab('export')" class="flex flex-col items-center justify-center py-1 text-slate-400">
+                    <i data-lucide="arrow-up-right-square" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-bold mt-0.5">Xuất show</span>
+                </button>
+                <button type="button" id="nav-import" onclick="switchTab('import')" class="flex flex-col items-center justify-center py-1 text-slate-400">
+                    <i data-lucide="arrow-down-left-square" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-bold mt-0.5">Nhập trả</span>
+                </button>
+                <button type="button" id="nav-audit" onclick="switchTab('audit')" class="flex flex-col items-center justify-center py-1 text-slate-400">
+                    <i data-lucide="clipboard-check" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-bold mt-0.5">Kiểm kê</span>
+                </button>
+                <button type="button" id="nav-catalog" onclick="switchTab('catalog')" class="flex flex-col items-center justify-center py-1 text-slate-400">
+                    <i data-lucide="database" class="w-5 h-5"></i>
+                    <span class="text-[10px] font-bold mt-0.5">Danh mục</span>
+                </button>
+            </nav>
         </div>
-      `).join('');
-    }
 
-    function renderAll() {
-      renderStats();
-      renderDevices();
-      renderShows();
-      renderDamages();
-    }
+        <!-- ========================================================= -->
+        <!-- MODAL 1: CAMERA QUÉT MÃ QR / BARCODE THIẾT BỊ             -->
+        <!-- ========================================================= -->
+        <div id="qrScannerModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4 no-print">
+            <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <h3 class="font-bold text-sm text-sky-400 flex items-center gap-1.5">
+                        <i data-lucide="qr-code" class="w-4 h-4"></i>
+                        <span>Quét Mã QR Thiết Bị SKMLED</span>
+                    </h3>
+                    <button type="button" onclick="closeQrScanner()" class="p-1 rounded-lg bg-slate-800 text-slate-400">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
 
-    function switchTab(tab) {
-      ['kho', 'show', 'hong'].forEach(t => {
-        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
-        const btn = document.getElementById('tab-' + t);
-        btn.className = t === tab
-          ? 'px-4 py-2 rounded-xl text-sm font-semibold bg-amber-400 text-slate-950'
-          : 'px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-slate-300 border border-slate-800';
-      });
-    }
+                <div class="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 min-h-[190px] flex items-center justify-center">
+                    <div id="qrReaderViewport" class="w-full"></div>
+                    <div class="scanner-laser pointer-events-none"></div>
+                    <div id="qrFallbackOverlay" class="hidden absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center p-4 text-center">
+                        <i data-lucide="camera-off" class="w-7 h-7 text-amber-400 mb-1.5"></i>
+                        <p class="text-xs text-slate-300 font-semibold">Camera chưa sẵn sàng trên trình duyệt này</p>
+                        <p class="text-[10px] text-slate-400 mt-0.5">Bạn có thể nhập tay mã SKM hoặc chọn nhanh bên dưới</p>
+                    </div>
+                </div>
 
-    function openAddDeviceModal() {
-      document.getElementById('add-device-modal').classList.remove('hidden');
-    }
-    function closeAddDeviceModal() {
-      document.getElementById('add-device-modal').classList.add('hidden');
-    }
-    function addDevice() {
-      const id = document.getElementById('new-dev-id').value.trim() || ('SKM-' + String(state.devices.length + 1).padStart(3, '0'));
-      const name = document.getElementById('new-dev-name').value.trim();
-      if (!name) return alert('Vui lòng nhập tên thiết bị');
-      const category = document.getElementById('new-dev-cat').value.trim() || 'ĐỒ KỸ THUẬT';
-      const unit = document.getElementById('new-dev-unit').value.trim() || 'Cái';
-      const totalQty = Number(document.getElementById('new-dev-qty').value) || 0;
-      const note = document.getElementById('new-dev-note').value.trim();
+                <div class="flex items-center gap-1.5">
+                    <input type="text" id="manualQrInput" placeholder="Nhập mã VD: SKM-001..." class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono uppercase text-white">
+                    <button type="button" onclick="submitManualQrCode()" class="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-bold">Xác nhận</button>
+                </div>
 
-      state.devices.push({ id, qrCode: id, name, category, unit, totalQty, note, active: true, updatedAt: Date.now() });
-      persistState();
-      populateCategories();
-      renderAll();
-      closeAddDeviceModal();
-    }
+                <div>
+                    <div class="text-[10px] text-slate-400 mb-1.5">Chạm nhanh mã mẫu để mô phỏng quét QR:</div>
+                    <div id="qrMockButtons" class="grid grid-cols-2 gap-1.5 max-h-32 overflow-y-auto"></div>
+                </div>
+            </div>
+        </div>
 
-    function createDemoShow() {
-      const first = state.devices.find(d => (Number(d.totalQty) || 0) > 0) || state.devices[0];
-      state.shows.unshift({
-        id: 'SH-' + Date.now().toString().slice(-4),
-        name: 'Show sự kiện SKMLED',
-        location: 'TP.HCM',
-        status: 'Đang đi show',
-        items: first ? [{ deviceId: first.id, qty: 1 }] : [],
-        updatedAt: Date.now()
-      });
-      persistState();
-      renderAll();
-    }
+        <!-- ========================================================= -->
+        <!-- MODAL 2: CHỤP ẢNH ĐỐI SOÁT HIỆN TRƯỜNG                    -->
+        <!-- ========================================================= -->
+        <div id="cameraPhotoModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4 no-print">
+            <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl text-xs">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <h3 id="cameraTargetLabel" class="font-bold text-sm text-emerald-400">Chụp ảnh đối soát</h3>
+                    <button type="button" onclick="closeCameraPhotoModal()" class="p-1 rounded-lg bg-slate-800 text-slate-400">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <label class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center justify-center gap-2 cursor-pointer">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
+                    <span>Mở Camera / Chọn Ảnh Từ Máy</span>
+                    <input type="file" accept="image/*" capture="environment" onchange="handleRealPhotoUpload(event)" class="hidden">
+                </label>
+                <button type="button" onclick="captureSimulatedPhoto()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold">
+                    Tạo Tem Ảnh Xác Nhận Nhanh
+                </button>
+            </div>
+        </div>
 
-    function printDeviceSlip(id) {
-      const d = state.devices.find(x => x.id === id);
-      if (!d) return;
-      const c = computeDeviceCounts(d);
-      const area = document.getElementById('print-area');
-      area.innerHTML = `
-        <h2>PHIẾU THÔNG TIN THIẾT BỊ — SKM LED</h2>
-        <p><b>Mã thiết bị:</b> ${escapeHtml(d.id)} | <b>Danh mục:</b> ${escapeHtml(d.category)}</p>
-        <p><b>Tên thiết bị:</b> ${escapeHtml(d.name)}</p>
-        <p><b>Tổng SL:</b> ${c.total} ${escapeHtml(d.unit)} | <b>Sẵn sàng:</b> ${c.ready}</p>
-        <p><b>Ghi chú / Vị trí:</b> ${escapeHtml(d.note || '')}</p>
-      `;
-      window.print();
-    }
+        <!-- ========================================================= -->
+        <!-- MODAL 3: THÊM / CẬP NHẬT THIẾT BỊ (QUẢN LÝ)               -->
+        <!-- ========================================================= -->
+        <div id="deviceFormModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4 no-print">
+            <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl text-xs">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <h3 id="deviceModalTitle" class="font-bold text-sm text-sky-400">Thông Tin Thiết Bị</h3>
+                    <button type="button" onclick="closeDeviceModal()" class="p-1 rounded-lg bg-slate-800 text-slate-400">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <input type="hidden" id="editDeviceId">
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="text-slate-400 block mb-1">Mã thiết bị *</label>
+                        <input type="text" id="devSku" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 font-mono text-white">
+                    </div>
+                    <div>
+                        <label class="text-slate-400 block mb-1">Đơn vị tính</label>
+                        <input type="text" id="devUnit" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                    </div>
+                    <div class="col-span-2">
+                        <label class="text-slate-400 block mb-1">Tên thiết bị *</label>
+                        <input type="text" id="devName" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                    </div>
+                    <div>
+                        <label class="text-slate-400 block mb-1">Phân loại</label>
+                        <input type="text" id="devCategory" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                    </div>
+                    <div>
+                        <label class="text-slate-400 block mb-1">Định mức tối thiểu</label>
+                        <input type="number" id="devMinStock" min="0" value="2" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 font-mono text-white">
+                    </div>
+                    <div class="col-span-2">
+                        <label class="text-slate-400 block mb-1">Vị trí kho</label>
+                        <select id="devLocation" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></select>
+                    </div>
+                    <div class="col-span-2">
+                        <label class="text-slate-400 block mb-1">Thông số kỹ thuật</label>
+                        <input type="text" id="devSpecs" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                    </div>
+                    <div id="devInitialQtyWrap" class="col-span-2">
+                        <label class="text-slate-400 block mb-1">Số lượng nhập ban đầu</label>
+                        <input type="number" id="devInitQty" min="0" value="5" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 font-mono text-white">
+                    </div>
+                </div>
+                <button type="button" onclick="saveDeviceForm()" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold">
+                    LƯU THIẾT BỊ VÀO HỆ THỐNG
+                </button>
+            </div>
+        </div>
 
-    let qrScanner = null;
-    function openQrModal() {
-      document.getElementById('qr-modal').classList.remove('hidden');
-      if (!qrScanner && window.Html5Qrcode) {
-        qrScanner = new Html5Qrcode('qr-reader');
-      }
-      if (qrScanner) {
-        qrScanner.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: 220 },
-          (decodedText) => {
-            document.getElementById('search-input').value = decodedText;
-            renderDevices();
-            closeQrModal();
-          },
-          () => {}
-        ).catch(() => {});
-      }
-    }
-    function closeQrModal() {
-      document.getElementById('qr-modal').classList.add('hidden');
-      if (qrScanner && qrScanner.isScanning) {
-        qrScanner.stop().catch(() => {});
-      }
-    }
+        <!-- ========================================================= -->
+        <!-- MODAL 4: LẬP PHIẾU BÁO HỎNG MỚI                           -->
+        <!-- ========================================================= -->
+        <div id="newDamageModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4 no-print">
+            <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <h3 class="font-bold text-sm text-rose-400">Báo Hỏng Thiết Bị Tại Kho</h3>
+                    <button type="button" onclick="closeNewDamageModal()" class="p-1 rounded-lg bg-slate-800 text-slate-400">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <div class="space-y-2.5 text-xs">
+                    <div>
+                        <label class="text-slate-400 block mb-1">Chọn thiết bị hỏng *</label>
+                        <select id="dmgDeviceSelect" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="text-slate-400 block mb-1">Số lượng hỏng *</label>
+                            <input type="number" id="dmgQty" min="1" value="1" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono">
+                        </div>
+                        <div>
+                            <label class="text-slate-400 block mb-1">Mức độ</label>
+                            <select id="dmgSeverity" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                                <option value="Nhẹ">Nhẹ (Tự sửa)</option>
+                                <option value="Trung bình" selected>Trung bình</option>
+                                <option value="Nghiêm trọng">Nghiêm trọng</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-slate-400 block mb-1">Tình trạng lỗi *</label>
+                        <input type="text" id="dmgIssue" placeholder="VD: Chết nguồn, sọc 2 hàng LED, gãy khóa..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                    </div>
+                </div>
+                <button type="button" onclick="submitNewDamageTicket()" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">
+                    TẠO PHIẾU BÁO HỎNG & TRỪ KHO SẴN SÀNG
+                </button>
+            </div>
+        </div>
 
-    async function syncWithSheet() {
-      if (!state.gasUrl) {
-        setStatus('Chưa nhập link Apps Script — đang dùng 68 thiết bị nội bộ', 'text-amber-300');
-        return;
-      }
-      setStatus('Đang đồng bộ với trang tính...', 'text-sky-400');
-      try {
-        const res = await fetch(state.gasUrl + (state.gasUrl.includes('?') ? '&' : '?') + 'action=pull');
-        const json = await res.json();
-        if (json.status === 'ok' && json.data && Array.isArray(json.data.devices) && json.data.devices.length) {
-          state.devices = json.data.devices;
-          if (Array.isArray(json.data.shows)) state.shows = json.data.shows;
-          if (Array.isArray(json.data.damages)) state.damages = json.data.damages;
-          persistState();
-          populateCategories();
-          renderAll();
-          setStatus('Đã đồng bộ ' + state.devices.length + ' thiết bị từ trang tính', 'text-emerald-400');
-        } else {
-          setStatus('Sheets chưa trả về danh sách thiết bị — giữ 68 thiết bị hiện tại', 'text-amber-300');
+        <!-- ========================================================= -->
+        <!-- MODAL 5: BẢN IN PDF BÁO CÁO & BIÊN BẢN ĐỐI SOÁT           -->
+        <!-- ========================================================= -->
+        <div id="pdfPreviewModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex flex-col p-3 overflow-y-auto">
+            <div class="max-w-3xl w-full mx-auto bg-white text-slate-900 rounded-2xl p-5 shadow-2xl space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-300 pb-3 no-print">
+                    <span class="font-bold text-sm text-slate-800">Biên Bản Tổng Hợp Kho SKMLED (68 Thiết Bị)</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-bold flex items-center gap-1.5">
+                            <i data-lucide="printer" class="w-4 h-4"></i>
+                            <span>In / Lưu PDF</span>
+                        </button>
+                        <button type="button" onclick="closePdfPrintPreview()" class="px-3 py-2 rounded-xl bg-slate-200 text-slate-800 text-xs font-bold">Đóng</button>
+                    </div>
+                </div>
+                <div id="printArea" class="space-y-4 text-xs"></div>
+            </div>
+        </div>
+
+        <!-- TOAST THÔNG BÁO -->
+        <div id="toastContainer" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 w-full max-w-sm px-4 pointer-events-none flex flex-col gap-2 no-print"></div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. MÃ GOOGLE APPS SCRIPT (Code.gs) ĐỒNG BỘ 7 TAB TRANG TÍNH SKMLED
+        // =========================================================================
+        const GOOGLE_APPS_SCRIPT_CODE = `// =====================================================================
+// GOOGLE APPS SCRIPT - ĐỒNG BỘ 2 CHIỀU "XUẤT NHẬP KHO SKMLED"
+// Gắn vào: Tiện ích mở rộng -> Apps Script -> Triển khai -> Ứng dụng web
+// =====================================================================
+const SHEET_NAMES = {
+  DEVICES: 'Thiết bị',
+  STAFF: 'Nhân sự',
+  SHOWS: 'Phiếu Show',
+  TX_DETAILS: 'Chi tiết xuất nhập',
+  REPAIRS: 'Báo hỏng & Sửa chữa',
+  AUDIT: 'Kiểm kê',
+  LOGS: 'Nhật ký biến động'
+};
+
+function doGet(e) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const result = {
+    ok: true,
+    success: true,
+    timestamp: new Date().toISOString(),
+    devices: readSheetRows_(ss, SHEET_NAMES.DEVICES),
+    staff: readSheetRows_(ss, SHEET_NAMES.STAFF),
+    shows: readSheetRows_(ss, SHEET_NAMES.SHOWS),
+    txDetails: readSheetRows_(ss, SHEET_NAMES.TX_DETAILS),
+    repairs: readSheetRows_(ss, SHEET_NAMES.REPAIRS),
+    audit: readSheetRows_(ss, SHEET_NAMES.AUDIT),
+    logs: readSheetRows_(ss, SHEET_NAMES.LOGS)
+  };
+  return ContentService.createTextOutput(JSON.stringify(result))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  try {
+    const payload = JSON.parse(e.postData.contents || '{}');
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (payload.devices) writeDevices_(ss, payload.devices);
+    if (payload.shows) writeShows_(ss, payload.shows);
+    if (payload.txDetails) writeTxDetails_(ss, payload.txDetails);
+    if (payload.repairs) writeRepairs_(ss, payload.repairs);
+    if (payload.audit) writeAudit_(ss, payload.audit);
+    if (payload.logs) writeLogs_(ss, payload.logs);
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, syncedAt: new Date().toISOString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function readSheetRows_(ss, name) {
+  const sh = ss.getSheetByName(name);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const data = sh.getDataRange().getValues();
+  const headers = data[0];
+  return data.slice(1).map(row => {
+    const obj = {};
+    headers.forEach((h, i) => obj[String(h).trim()] = row[i]);
+    return obj;
+  });
+}
+
+function writeDevices_(ss, list) {
+  const sh = ss.getSheetByName(SHEET_NAMES.DEVICES);
+  if (!sh) return;
+  const rows = list.map(d => [
+    d.code, d.qr || d.code, d.name, d.category, d.specs || '', d.unit,
+    Number(d.total || 0), Number(d.outShow || 0), Number(d.damaged || 0), Number(d.inStock || 0),
+    d.location, d.isActive !== false, d.updatedAt || '', Number(d.minStock || 2), d.photo || ''
+  ]);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 15).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, 15).setValues(rows);
+}
+
+function writeShows_(ss, list) {
+  const sh = ss.getSheetByName(SHEET_NAMES.SHOWS);
+  if (!sh) return;
+  const rows = list.map(s => [
+    s.id, s.code, s.name, s.client, s.outDate, s.returnDate, s.actualReturnDate || '',
+    s.status, s.manager, JSON.stringify(s.items || []), s.note || '', s.updatedAt || '',
+    s.deliverer || '', s.receiver || '', s.photo || ''
+  ]);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 15).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, 15).setValues(rows);
+}
+
+function writeTxDetails_(ss, list) {
+  const sh = ss.getSheetByName(SHEET_NAMES.TX_DETAILS);
+  if (!sh) return;
+  const rows = list.map(t => [
+    t.lineId, t.showCode, t.deviceCode, Number(t.qtyOut || 0),
+    Number(t.qtyGood || 0), Number(t.qtyDamaged || 0), Number(t.qtyMissing || 0), t.photo || ''
+  ]);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 8).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, 8).setValues(rows);
+}
+
+function writeRepairs_(ss, list) {
+  const sh = ss.getSheetByName(SHEET_NAMES.REPAIRS);
+  if (!sh) return;
+  const rows = list.map(r => [
+    r.id, r.ticketCode, r.deviceId || r.deviceCode, r.deviceCode, r.deviceName,
+    Number(r.qty || 0), r.issue, r.severity, r.status, Number(r.cost || 0),
+    r.handler || '', r.reportedDate, r.doneDate || '', r.note || '', r.updatedAt || ''
+  ]);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 15).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, 15).setValues(rows);
+}
+
+function writeAudit_(ss, list) {
+  const sh = ss.getSheetByName(SHEET_NAMES.AUDIT);
+  if (!sh) return;
+  const rows = list.map(a => [
+    a.id, a.date, a.zone, a.counter, a.deviceCode, a.deviceName,
+    Number(a.sysQty || 0), Number(a.actualQty || 0), Number(a.diff || 0),
+    a.note || '', a.status, a.approver || '', a.updatedAt || ''
+  ]);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 13).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, 13).setValues(rows);
+}
+
+function writeLogs_(ss, list) {
+  const sh = ss.getSheetByName(SHEET_NAMES.LOGS);
+  if (!sh) return;
+  const rows = list.slice(0, 300).map(l => [l.time, l.user, l.role, l.action, l.target, l.detail]);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 6).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, 6).setValues(rows);
+}`;
+
+        // =========================================================================
+        // 2. DỮ LIỆU CHUẨN 100% TỪ GOOGLE SHEETS "XUẤT NHẬP KHO SKMLED"
+        // =========================================================================
+        const DEFAULT_KHO_LOCATIONS = [
+            'Khu A - Kệ LED Outdoor/Indoor',
+            'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED',
+            'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện',
+            'Khu D - Bãi Khung Trụ Sắt'
+        ];
+
+        const LEGACY_ZONE_MAP = {
+            'Khu A - Kệ LED Outdoor': 'Khu A - Kệ LED Outdoor/Indoor',
+            'Khu A - Kệ LED Indoor': 'Khu A - Kệ LED Outdoor/Indoor',
+            'Khu B - Tủ Kỹ Thuật': 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED',
+            'Khu B - Tủ Phụ Tùng LED': 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED',
+            'Khu C - Kệ Dây Nguồn': 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện',
+            'Khu C - Kệ Dây Tín Hiệu': 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện',
+            'Khu C - Kệ Dây Tải & Tủ Điện': 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện',
+            'Khu D - Bãi Khung Trụ Sắt': 'Khu D - Bãi Khung Trụ Sắt'
+        };
+
+        function normalizeWarehouseZone(rawZone) {
+            const z = String(rawZone || '').trim();
+            if (!z) return DEFAULT_KHO_LOCATIONS[0];
+            return LEGACY_ZONE_MAP[z] || z;
         }
-      } catch (err) {
-        setStatus('Lỗi kết nối Sheets — vẫn giữ 68 thiết bị trên máy', 'text-rose-400');
-      }
-    }
 
-    function escapeHtml(str) {
-      return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
-    }
-    function escapeAttr(str) {
-      return String(str || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-    }
+        function getWarehouseZones() {
+            const set = new Set(DEFAULT_KHO_LOCATIONS);
+            if (appState && Array.isArray(appState.devices)) {
+                appState.devices.forEach(d => {
+                    if (d.location && String(d.location).trim()) {
+                        set.add(String(d.location).trim());
+                    }
+                });
+            }
+            return Array.from(set);
+        }
 
-    loadState();
-    populateCategories();
-    renderAll();
-  </script>
+        let currentAuditZone = DEFAULT_KHO_LOCATIONS[0];
+
+        function populateWarehouseDropdowns() {
+            const zones = getWarehouseZones();
+            const expFilter = document.getElementById('exportZoneFilter');
+            const catFilter = document.getElementById('catalogZoneFilter');
+            const audSelect = document.getElementById('auditZoneSelect');
+            const devLoc = document.getElementById('devLocation');
+
+            if (expFilter) {
+                const prev = expFilter.value;
+                expFilter.innerHTML = `<option value="">Tất cả khu (${zones.length})</option>` + zones.map(z => `<option value="${z}">${z}</option>`).join('');
+                if (prev && zones.includes(prev)) expFilter.value = prev;
+            }
+            if (catFilter) {
+                const prev = catFilter.value;
+                catFilter.innerHTML = `<option value="">Tất cả ${zones.length} khu vực kho</option>` + zones.map(z => `<option value="${z}">${z}</option>`).join('');
+                if (prev && zones.includes(prev)) catFilter.value = prev;
+            }
+            if (audSelect) {
+                if (!currentAuditZone || !zones.includes(currentAuditZone)) currentAuditZone = zones[0];
+                audSelect.innerHTML = zones.map(z => `<option value="${z}" ${z === currentAuditZone ? 'selected' : ''}>${z}</option>`).join('');
+            }
+            if (devLoc) {
+                const prev = devLoc.value;
+                devLoc.innerHTML = zones.map(z => `<option value="${z}">${z}</option>`).join('');
+                if (prev && zones.includes(prev)) devLoc.value = prev;
+            }
+        }
+
+        const DEFAULT_STAFF = [
+            { id: 'USR-01', staffCode: 'vuphong2811@gmail.com', name: 'Hà Vũ Phong', role: 'Quản lý', phone: '', status: 'Đang làm việc', note: '', pin: '2811', updatedAt: '10/12/2026' },
+            { id: 'USR-02', staffCode: 'hoang@skmled.vn', name: 'Phan Xuân Hoàng', role: 'Quản lý', phone: '', status: 'Đang làm việc', note: '', pin: '8888', updatedAt: '10/12/2026' },
+            { id: 'USR-03', staffCode: 'dung@skmled.vn', name: 'Huỳnh Ngọc Dũng', role: 'Quản lý', phone: '', status: 'Đang làm việc', note: '', pin: '3333', updatedAt: '10/12/2026' },
+            { id: 'USR-04', staffCode: 'tai@skmled.vn', name: 'Nguyễn Văn Tài', role: 'Nhóm trưởng', phone: '', status: 'Đang làm việc', note: '', pin: '110293', updatedAt: '10/12/2026' },
+            { id: 'USR-05', staffCode: 'duy@skmled.vn', name: 'Lưu Hoàng Bảo Duy', role: 'Kỹ thuật', phone: '', status: 'Đang làm việc', note: '', pin: '1005', updatedAt: '10/12/2026' },
+            { id: 'USR-06', staffCode: 'hieu@skmled.vn', name: 'Hà Vũ Hiếu', role: 'Nhóm trưởng', phone: '', status: 'Đang làm việc', note: '', pin: '1006', updatedAt: '10/12/2026' },
+            { id: 'USR-07', staffCode: 'phu@skmled.vn', name: 'Nguyễn Minh Phú', role: 'Nhóm trưởng', phone: '', status: 'Đang làm việc', note: '', pin: '1007', updatedAt: '10/12/2026' },
+            { id: 'USR-08', staffCode: 'huy@skmled.vn', name: 'Nguyễn Ngọc Huy', role: 'Bảo trì', phone: '', status: 'Đang làm việc', note: '', pin: '1008', updatedAt: '10/12/2026' },
+            { id: 'USR-09', staffCode: 'long@skmled.vn', name: 'Long Nhân Viên', role: 'Nhân viên', phone: '', status: 'Đang làm việc', note: '', pin: '1009', updatedAt: '10/12/2026' },
+            { id: 'USR-10', staffCode: 'quan@skmled.vn', name: 'Quân Nhân Viên', role: 'Nhân viên', phone: '', status: 'Đang làm việc', note: '', pin: '1010', updatedAt: '10/12/2026' }
+        ];
+
+        const RAW_DEVICES_68 = [
+            ['SKM-001', 'LED P4 OUTDOOR thùng đen', 'LED P4 OUTDOOR', 'KT: 110*73*62(110*145*62), 120kg, 113100W, 487.5A, 195m', 'Thùng', 65, 0, 0, 65, 'Khu A - Kệ LED Outdoor/Indoor'],
+            ['SKM-002', 'LED P4 OUTDOOR thùng cam', 'LED P4 OUTDOOR', '120kg, 99180W, 427.5A, 171m', 'Thùng', 57, 0, 0, 57, 'Khu A - Kệ LED Outdoor/Indoor'],
+            ['SKM-003', 'LED P3.91 InDoor', 'LED P3.91 INDOOR', '85kg, 100m', 'Thùng', 50, 0, 0, 50, 'Khu A - Kệ LED Outdoor/Indoor'],
+            ['SKM-004', 'EC40', 'ĐỒ KỸ THUẬT', '', 'Cái', 2, 0, 0, 2, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-005', '750H', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 0, 0, 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-006', 'MT 700', 'ĐỒ KỸ THUẬT', '', 'Cái', 9, 0, 0, 9, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-007', 'W2000', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 0, 0, 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-008', '605S', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 0, 0, 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-009', 'Vc4', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 0, 0, 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-010', 'Bộ Quang 18Gb', 'ĐỒ KỸ THUẬT', '', 'Bộ', 2, 0, 0, 2, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-011', 'Bộ Quang HDMI HOLINK', 'ĐỒ KỸ THUẬT', '', 'Bộ', 1, 0, 0, 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-012', 'Bộ Quang SDI HOLINK', 'ĐỒ KỸ THUẬT', '', 'Bộ', 1, 0, 0, 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-013', 'Cue', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 0, 0, 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-014', 'Tivi', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 0, 0, 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-015', 'Box FPT', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 0, 0, 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-016', 'Ổ Điện', 'ĐỒ KỸ THUẬT', '', 'Cái', 6, 0, 0, 6, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-017', 'Dây Nguồn Cầu LED Outdoor P4', 'DÂY NGUỒN LED', '', 'Sợi', 660, 0, 0, 660, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-018', 'Dây Nguồn Cầu LED Indoor P3', 'DÂY NGUỒN LED', '', 'Sợi', 295, 0, 0, 295, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-019', 'Dây Nguồn Cầu LED 1,2m (2 Đầu Xanh)', 'DÂY NGUỒN LED', '', 'Sợi', 11, 0, 0, 11, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-020', 'Dây Nguồn Cầu LED 1,2m (2 Đầu Trắng)', 'DÂY NGUỒN LED', '', 'Sợi', 9, 0, 0, 9, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-021', 'Dây Nguồn Cái LED (Đầu Xanh)', 'DÂY NGUỒN LED', '', 'Sợi', 32, 0, 0, 32, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-022', 'Dây Nguồn Cái LED (Đầu Trắng)', 'DÂY NGUỒN LED', '', 'Sợi', 12, 0, 0, 12, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-023', 'Dây Tín Hiệu Ngắn 1m (Đen mới)', 'DÂY MẠNG CẦU LED', '', 'Sợi', 700, 0, 0, 700, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-024', 'Dây Tín Hiệu Ngắn 2m ( Đen mới)', 'DÂY MẠNG CẦU LED', '', 'Sợi', 100, 0, 0, 100, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-025', 'Dây Tín Hiệu Ngắn 1m (Xanh cũ)', 'DÂY MẠNG CẦU LED', '', 'Sợi', 210, 0, 0, 210, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-026', 'Dây Tín Hiệu Dài 100m', 'DÂY MẠNG', '', 'Sợi', 18, 0, 0, 18, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-027', 'Dây Tín Hiệu Dài 50m', 'DÂY MẠNG', '', 'Sợi', 0, 0, 0, 0, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-028', 'Dây Tín Hiệu Dài 20m', 'DÂY MẠNG', '', 'Sợi', 15, 0, 0, 15, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-029', 'Dây Nguồn Nối 15m', 'Dây Nguồn Nối', '', 'Sợi', 20, 0, 0, 20, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-030', 'Dây Nguồn Nối 50m', 'Dây Nguồn Nối', '', 'Sợi', 4, 0, 0, 4, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-031', 'Dây Tải 5x10mm - 50m', 'DÂY TẢI ĐIỆN', '', 'Sợi', 2, 0, 0, 2, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-032', 'Dây Tải 5x16mm - 100m', 'DÂY TẢI ĐIỆN', '', 'Sợi', 1, 0, 0, 1, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-033', 'Dây tải 1x50mm - 50m (Cam)', 'DÂY TẢI ĐIỆN', '', 'Sợi', 4, 0, 0, 4, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-034', 'Dây Tải 5x6mm - 25m', 'DÂY TẢI ĐIỆN', '', 'Sợi', 1, 0, 0, 1, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-035', 'Dây tải 4x16mm - 30m', 'DÂY TẢI ĐIỆN', '', 'Sợi', 2, 0, 0, 2, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-036', 'Tủ Điện 11*16a', 'TỦ ĐIỆN', '', 'Cái', 4, 0, 0, 4, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-037', 'Tủ Điện 10*16a', 'TỦ ĐIỆN', '', 'Cái', 1, 0, 0, 1, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-038', 'Tủ Điện Sắt 12*16a', 'TỦ ĐIỆN', '', 'Cái', 2, 0, 0, 2, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
+            ['SKM-039', 'Bo P4 Outdoor (2)', 'PHỤ TÙNG LED', '', 'Cái', 20, 0, 0, 20, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-040', 'Bo P4 Outdoor (3)', 'PHỤ TÙNG LED', '', 'Cái', 48, 0, 0, 48, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-041', 'Bo P3 Indoor', 'PHỤ TÙNG LED', '', 'Cái', 0, 0, 0, 0, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-042', 'Card P3 Indoor', 'PHỤ TÙNG LED', '', 'Cái', 0, 0, 0, 0, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-043', 'Card P4 Outdoor', 'PHỤ TÙNG LED', '', 'Cái', 0, 0, 0, 0, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-044', 'Hộp Nguồn Rời P4 Outdoor', 'PHỤ TÙNG LED', '', 'Cái', 10, 0, 0, 10, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-045', 'Nguồn P3 Indoor', 'PHỤ TÙNG LED', '', 'Cái', 0, 0, 0, 0, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-046', 'Khóa Led Outdoor Cánh Bướm', 'PHỤ TÙNG LED', '', 'Cái', 15, 0, 0, 15, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-047', 'Dây Rút Nhựa', 'PHỤ TÙNG LED', '', 'Bịch', 200, 0, 0, 200, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
+            ['SKM-048', 'Khung 2m', 'KHUNG TRỤ', '', 'Cây', 19, 0, 0, 19, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-049', 'Khung 1m', 'KHUNG TRỤ', '', 'Cây', 11, 0, 0, 11, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-050', 'Tuýt 3m', 'KHUNG TRỤ', 'Ống Ø49', 'Cây', 40, 0, 0, 40, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-051', 'Xà Gồ 4m', 'KHUNG TRỤ', '', 'Cây', 10, 0, 0, 10, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-052', 'Xà Gồ 2m', 'KHUNG TRỤ', '', 'Cây', 10, 0, 0, 10, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-053', 'Máng Heo', 'KHUNG TRỤ', 'Khóa 22', 'Cái', 50, 0, 0, 50, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-054', 'Cùm U M12x170 (Móng Ngựa)', 'KHUNG TRỤ', 'Khóa 19', 'Cái', 100, 0, 0, 100, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-055', 'Cùm Đôi', 'KHUNG TRỤ', 'Khóa 17', 'Cái', 100, 0, 0, 100, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-056', 'Đế 2m', 'KHUNG TRỤ', '', 'Cái', 6, 0, 0, 6, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-057', 'Đế 1m', 'KHUNG TRỤ', '', 'Cái', 2, 0, 0, 2, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-058', 'Đôn Chân Đế', 'KHUNG TRỤ', '40*30*20', 'Cái', 6, 0, 0, 6, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-059', 'Chân Chổi', 'KHUNG TRỤ', 'Khóa 17', 'Cái', 24, 0, 0, 24, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-060', 'Tay Cùm Led mới', 'KHUNG TRỤ', 'Khóa 17', 'Cái', 60, 0, 0, 60, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-061', 'Chân chổi mới', 'KHUNG TRỤ', 'Khóa 19', 'Cái', 35, 0, 0, 35, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-062', 'Dây Rút Sắt', 'KHUNG TRỤ', '', 'Sợi', 300, 0, 0, 300, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-063', 'Cục Đôn Nhựa', 'KHUNG TRỤ', '', 'Cái', 100, 0, 0, 100, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-064', 'Dây Kéo Led', 'KHUNG TRỤ', '', 'Sợi', 1, 0, 0, 1, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-065', 'Ròng Rọc', 'KHUNG TRỤ', '', 'Cái', 1, 0, 0, 1, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-066', 'Bình Chữa Cháy', 'KHUNG TRỤ', '', 'Cái', 5, 0, 0, 5, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-067', 'Mâm Sắt', 'KHUNG TRỤ', '', 'Cái', 6, 0, 0, 6, 'Khu D - Bãi Khung Trụ Sắt'],
+            ['SKM-068', 'Bulon + Tán 10x7', 'KHUNG TRỤ', '', 'Bộ', 500, 0, 0, 500, 'Khu D - Bãi Khung Trụ Sắt']
+        ];
+
+        function buildDefaultDevices() {
+            return RAW_DEVICES_68.map(r => ({
+                code: r[0],
+                qr: r[0],
+                name: r[1],
+                category: r[2],
+                specs: r[3],
+                unit: r[4],
+                total: r[5],
+                outShow: r[6],
+                damaged: r[7],
+                inStock: r[8],
+                location: r[9],
+                isActive: true,
+                updatedAt: '10/12/2026',
+                minStock: 2,
+                photo: ''
+            }));
+        }
+
+        // State lưu trữ đồng bộ LocalStorage + Google Sheets
+        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyNDnAS5cg2TUWVyjKq4BKCEd3k2l5zP2AU0yliTLZnWHNk6x8SlEFwzqO5OLEWk1fy/exec';
+        const STORAGE_KEY = 'SKMLED_WMS_DATA_V2';
+        let appState = {
+            gasUrl: localStorage.getItem('SKMLED_GAS_URL') || DEFAULT_GAS_URL,
+            lastSync: 'Sẵn sàng đồng bộ Google Sheets',
+            pendingQueue: [],
+            staff: [...DEFAULT_STAFF],
+            devices: buildDefaultDevices(),
+            showTickets: [],
+            txDetails: [],
+            repairTickets: [],
+            auditRecords: [],
+            auditLogs: [
+                {
+                    time: '10/12/2026 04:00',
+                    user: 'Hà Vũ Phong',
+                    role: 'Quản lý',
+                    action: 'KHỞI TẠO HỆ THỐNG',
+                    target: 'XUẤT NHẬP KHO SKMLED',
+                    detail: 'Nạp chuẩn 68 mã thiết bị (SKM-001..SKM-068) phân bổ vào 4 khu vực kho thực tế và 10 nhân sự.'
+                }
+            ]
+        };
+
+        let currentUser = null;
+        let selectedStaffId = '';
+        let enteredPin = '';
+        let exportCart = [];
+        let exportVoucherPhoto = '';
+        let returnItemPhotos = {};
+        let auditDraftCounts = {};
+        let qrScannerMode = 'global';
+        let html5QrInstance = null;
+        let cameraPhotoContext = { type: '', id: '' };
+
+        // =========================================================================
+        // 3. LƯU TRỮ LOCALSTORAGE & TIỆN ÍCH CHUNG
+        // =========================================================================
+        function saveStateToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                if (appState.gasUrl) {
+                    localStorage.setItem('SKMLED_GAS_URL', appState.gasUrl);
+                }
+            } catch (e) {
+                console.warn('Lỗi lưu localStorage:', e);
+            }
+        }
+
+        function loadStateFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.devices && parsed.devices.length > 0) {
+                        appState = { ...appState, ...parsed };
+                        if (!appState.gasUrl || !String(appState.gasUrl).trim()) {
+                            appState.gasUrl = localStorage.getItem('SKMLED_GAS_URL') || DEFAULT_GAS_URL;
+                        }
+                        if (appState.lastSync && appState.lastSync.includes('Chưa kết nối GAS')) {
+                            appState.lastSync = 'Sẵn sàng đồng bộ Google Sheets';
+                        }
+                        let migrated = false;
+                        appState.devices = appState.devices.map(d => {
+                            const normalizedLoc = normalizeWarehouseZone(d.location);
+                            if (normalizedLoc !== d.location) migrated = true;
+                            return { ...d, location: normalizedLoc };
+                        });
+                        if (Array.isArray(appState.auditRecords)) {
+                            appState.auditRecords = appState.auditRecords.map(a => ({
+                                ...a,
+                                zone: normalizeWarehouseZone(a.zone)
+                            }));
+                        }
+                        if (migrated) saveStateToStorage();
+                    }
+                }
+            } catch (e) {
+                console.warn('Lỗi đọc localStorage:', e);
+            }
+        }
+
+        function nowFormatted() {
+            const d = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+
+        function todayIso() {
+            return new Date().toISOString().split('T')[0];
+        }
+
+        function isManagerRole() {
+            return currentUser && (currentUser.role === 'Quản lý' || currentUser.role === 'Nhóm trưởng');
+        }
+
+        function isStrictManager() {
+            return currentUser && currentUser.role === 'Quản lý';
+        }
+
+        function playFeedbackSound(type = 'success') {
+            try {
+                if (navigator.vibrate) {
+                    navigator.vibrate(type === 'error' ? [80, 40, 80] : 35);
+                }
+                if (typeof Tone !== 'undefined' && Tone.context.state === 'running') {
+                    const synth = new Tone.Synth().toDestination();
+                    synth.triggerAttackRelease(type === 'error' ? 'C3' : 'G5', '16n');
+                }
+            } catch (_) {}
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const colors = {
+                success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200',
+                error: 'bg-rose-950/95 border-rose-500/60 text-rose-200',
+                warning: 'bg-amber-950/95 border-amber-500/60 text-amber-200',
+                info: 'bg-slate-900/95 border-sky-500/60 text-sky-200'
+            };
+            const el = document.createElement('div');
+            el.className = `px-3.5 py-2.5 rounded-2xl border text-xs font-semibold shadow-xl transition-all duration-300 ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 3000);
+        }
+
+        function addAuditLog(action, target, detail) {
+            appState.auditLogs.unshift({
+                time: nowFormatted(),
+                user: currentUser ? currentUser.name : 'Hệ thống',
+                role: currentUser ? currentUser.role : 'Quản lý',
+                action,
+                target,
+                detail
+            });
+            queueSyncChange(action, target);
+        }
+
+        // =========================================================================
+        // 4. ĐĂNG NHẬP & PHÂN QUYỀN RBAC
+        // =========================================================================
+        function renderStaffSelector() {
+            const dropdown = document.getElementById('staffDropdown');
+            const grid = document.getElementById('staffGrid');
+            if (!dropdown || !grid) return;
+
+            dropdown.innerHTML = `<option value="">-- Chạm để chọn nhanh họ tên nhân sự --</option>` +
+                appState.staff.map(s => `<option value="${s.id}" ${s.id === selectedStaffId ? 'selected' : ''}>${s.name} — ${s.role}</option>`).join('');
+
+            grid.innerHTML = appState.staff.map(s => {
+                const active = s.id === selectedStaffId;
+                const roleColor = s.role === 'Quản lý'
+                    ? 'text-amber-300 bg-amber-500/15 border-amber-500/30'
+                    : (s.role === 'Nhóm trưởng' ? 'text-sky-300 bg-sky-500/15 border-sky-500/30' : 'text-slate-300 bg-slate-800 border-slate-700');
+                return `
+                    <button type="button" onclick="selectStaffForLogin('${s.id}')" class="p-2 rounded-xl border text-left transition ${active ? 'bg-sky-950/60 border-sky-500 ring-1 ring-sky-500' : 'bg-slate-950/80 border-slate-800 hover:border-slate-700'}">
+                        <div class="text-xs font-bold text-white truncate">${s.name}</div>
+                        <div class="flex items-center justify-between mt-1">
+                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${roleColor}">${s.role}</span>
+                            <span class="text-[9px] font-mono text-slate-500">${s.id}</span>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectStaffForLogin(staffId) {
+            selectedStaffId = staffId;
+            enteredPin = '';
+            document.getElementById('loginErrorMsg').textContent = '';
+            const staff = appState.staff.find(s => s.id === staffId);
+            const badge = document.getElementById('selectedRoleBadge');
+            if (staff) {
+                badge.textContent = `${staff.name} (${staff.role})`;
+                badge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40';
+            } else {
+                badge.textContent = 'Chưa chọn';
+                badge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
+            }
+            renderStaffSelector();
+            renderPinDots();
+        }
+
+        function renderPinDots() {
+            const box = document.getElementById('pinDots');
+            if (!box) return;
+            const totalDots = Math.max(4, enteredPin.length);
+            let html = '';
+            for (let i = 0; i < totalDots; i++) {
+                const filled = i < enteredPin.length;
+                html += `<span class="w-3 h-3 rounded-full transition ${filled ? 'bg-sky-400 border border-sky-300 scale-110 shadow shadow-sky-500/60' : 'bg-slate-800 border border-slate-600'}"></span>`;
+            }
+            box.innerHTML = html;
+        }
+
+        function pressPinDigit(digit) {
+            if (!selectedStaffId) {
+                document.getElementById('loginErrorMsg').textContent = 'Vui lòng chọn tên nhân sự trước khi nhập PIN.';
+                playFeedbackSound('error');
+                return;
+            }
+            if (enteredPin.length >= 6) return;
+            enteredPin += String(digit);
+            document.getElementById('loginErrorMsg').textContent = '';
+            renderPinDots();
+
+            const staff = appState.staff.find(s => s.id === selectedStaffId);
+            if (staff && enteredPin === String(staff.pin)) {
+                attemptLogin();
+            }
+        }
+
+        function clearPin() {
+            enteredPin = '';
+            document.getElementById('loginErrorMsg').textContent = '';
+            renderPinDots();
+        }
+
+        function backspacePin() {
+            enteredPin = enteredPin.slice(0, -1);
+            document.getElementById('loginErrorMsg').textContent = '';
+            renderPinDots();
+        }
+
+        function attemptLogin() {
+            try {
+                if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+            } catch (_) {}
+
+            const staff = appState.staff.find(s => s.id === selectedStaffId);
+            if (!staff) {
+                document.getElementById('loginErrorMsg').textContent = 'Vui lòng chọn nhân sự đăng nhập.';
+                playFeedbackSound('error');
+                return;
+            }
+            if (String(enteredPin) !== String(staff.pin)) {
+                document.getElementById('loginErrorMsg').textContent = 'Mã PIN không chính xác. Vui lòng thử lại.';
+                enteredPin = '';
+                renderPinDots();
+                playFeedbackSound('error');
+                return;
+            }
+            completeLogin(staff);
+        }
+
+        function completeLogin(staff) {
+            currentUser = staff;
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('mainApp').classList.remove('hidden');
+
+            document.getElementById('currentUserName').textContent = staff.name;
+            const roleTag = document.getElementById('currentUserRoleTag');
+            roleTag.textContent = staff.role.toUpperCase();
+            roleTag.className = isStrictManager()
+                ? 'text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0'
+                : 'text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40 shrink-0';
+
+            const btnAdd = document.getElementById('btnAddNewDevice');
+            if (btnAdd) {
+                if (isStrictManager()) btnAdd.classList.remove('hidden');
+                else btnAdd.classList.add('hidden');
+            }
+
+            document.getElementById('expDeliverer').value = staff.name;
+            document.getElementById('expOutDate').value = todayIso();
+            const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+            document.getElementById('expReturnDate').value = tomorrow;
+            document.getElementById('expReceiver').innerHTML = appState.staff.map(s => `<option value="${s.name}">${s.name} (${s.role})</option>`).join('');
+
+            populateWarehouseDropdowns();
+            document.getElementById('gasUrlInput').value = appState.gasUrl || DEFAULT_GAS_URL;
+            document.getElementById('gasCodeBox').value = GOOGLE_APPS_SCRIPT_CODE;
+
+            updateSyncHeaderUI();
+            addAuditLog('ĐĂNG NHẬP', staff.id, `Đăng nhập hệ thống với vai trò ${staff.role}.`);
+            saveStateToStorage();
+            switchTab('dashboard');
+            playFeedbackSound('success');
+            showToast(`Xin chào ${staff.name} (${staff.role})`, 'success');
+        }
+
+        function logout() {
+            currentUser = null;
+            selectedStaffId = '';
+            enteredPin = '';
+            document.getElementById('mainApp').classList.add('hidden');
+            document.getElementById('loginScreen').classList.remove('hidden');
+            selectStaffForLogin('');
+        }
+
+        // =========================================================================
+        // 5. ĐIỀU HƯỚNG TAB CHÍNH
+        // =========================================================================
+        function switchTab(tab) {
+            const tabs = ['dashboard', 'export', 'import', 'audit', 'catalog'];
+            tabs.forEach(t => {
+                const sec = document.getElementById(`tab-${t}`);
+                const nav = document.getElementById(`nav-${t}`);
+                if (sec) sec.classList.toggle('hidden', t !== tab);
+                if (nav) {
+                    nav.className = t === tab
+                        ? 'flex flex-col items-center justify-center py-1 text-sky-400'
+                        : 'flex flex-col items-center justify-center py-1 text-slate-400 hover:text-slate-200';
+                }
+            });
+
+            if (tab === 'dashboard') renderDashboard();
+            if (tab === 'export') {
+                populateWarehouseDropdowns();
+                renderExportDevicePicker();
+                renderExportCart();
+            }
+            if (tab === 'import') {
+                renderImportShowSelect();
+                renderRepairTicketsList();
+            }
+            if (tab === 'audit') {
+                populateWarehouseDropdowns();
+                renderAuditList();
+            }
+            if (tab === 'catalog') {
+                populateWarehouseDropdowns();
+                renderCatalogList();
+                renderAuditLogs();
+                updateSyncHeaderUI();
+            }
+            lucide.createIcons();
+        }
+
+        function openSyncTabDirectly() {
+            switchTab('catalog');
+            switchSubCatalog('sync');
+        }
+
+        // =========================================================================
+        // 6. TAB 1: DASHBOARD TỔNG QUAN KHO & CẢNH BÁO
+        // =========================================================================
+        function renderDashboard() {
+            let totalUnits = 0, readyUnits = 0, outUnits = 0, damagedUnits = 0;
+            appState.devices.forEach(d => {
+                totalUnits += Number(d.total || 0);
+                readyUnits += Number(d.inStock || 0);
+                outUnits += Number(d.outShow || 0);
+                damagedUnits += Number(d.damaged || 0);
+            });
+
+            const activeShows = appState.showTickets.filter(s => s.status === 'Đang đi show' || s.status === 'Trả thiếu / Còn nợ đồ');
+            const openRepairs = appState.repairTickets.filter(r => r.status !== 'Đã sửa xong' && r.status !== 'Thanh lý');
+
+            document.getElementById('kpiTotal').textContent = totalUnits.toLocaleString('vi-VN');
+            document.getElementById('kpiSkuCount').textContent = `${appState.devices.length} mã thiết bị`;
+            document.getElementById('kpiReady').textContent = readyUnits.toLocaleString('vi-VN');
+            document.getElementById('kpiOut').textContent = outUnits.toLocaleString('vi-VN');
+            document.getElementById('kpiActiveShowCount').textContent = `${activeShows.length} phiếu đang chạy`;
+            document.getElementById('kpiDamaged').textContent = damagedUnits.toLocaleString('vi-VN');
+            document.getElementById('kpiRepairTicketCount').textContent = `${openRepairs.length} phiếu chờ sửa`;
+
+            // 4 Khu vực kho thực tế
+            const zones = getWarehouseZones();
+            document.getElementById('zoneSummaryGrid').innerHTML = zones.map(zone => {
+                const items = appState.devices.filter(d => d.location === zone);
+                const zReady = items.reduce((acc, d) => acc + Number(d.inStock || 0), 0);
+                const zTotal = items.reduce((acc, d) => acc + Number(d.total || 0), 0);
+                const pct = zTotal > 0 ? Math.round((zReady / zTotal) * 100) : 0;
+                return `
+                    <button type="button" onclick="filterCatalogByZone('${zone.replace(/'/g, "\\'")}')" class="w-full p-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-left transition">
+                        <div class="flex items-center justify-between text-xs font-bold text-white">
+                            <span class="truncate pr-2">${zone}</span>
+                            <span class="font-mono text-emerald-400 shrink-0">${zReady}/${zTotal}</span>
+                        </div>
+                        <div class="flex items-center justify-between text-[10px] text-slate-400 mt-1">
+                            <span>${items.length} mã hàng</span>
+                            <span>Sẵn sàng ${pct}%</span>
+                        </div>
+                        <div class="w-full h-1.5 rounded-full bg-slate-800 mt-1.5 overflow-hidden">
+                            <div class="h-full bg-sky-500 rounded-full" style="width: ${pct}%"></div>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+
+            // Phân loại nhóm hàng
+            const catMap = {};
+            appState.devices.forEach(d => {
+                if (!catMap[d.category]) catMap[d.category] = { count: 0, ready: 0, total: 0 };
+                catMap[d.category].count += 1;
+                catMap[d.category].ready += Number(d.inStock || 0);
+                catMap[d.category].total += Number(d.total || 0);
+            });
+            document.getElementById('categorySummaryGrid').innerHTML = Object.entries(catMap).map(([cat, info]) => `
+                <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                    <div class="text-[11px] font-bold text-slate-200 truncate">${cat}</div>
+                    <div class="flex items-baseline justify-between mt-1">
+                        <span class="text-sm font-mono font-extrabold text-sky-400">${info.ready}</span>
+                        <span class="text-[10px] text-slate-500">/ ${info.total} (${info.count} mã)</span>
+                    </div>
+                </div>
+            `).join('');
+
+            // Cảnh báo
+            const alerts = [];
+            const today = todayIso();
+            activeShows.forEach(sh => {
+                if (sh.returnDate && sh.returnDate < today) {
+                    alerts.push({ level: 'high', text: `Show "${sh.name}" (${sh.code}) quá hạn trả dự kiến (${sh.returnDate}).` });
+                }
+            });
+            appState.devices.forEach(d => {
+                if (Number(d.damaged || 0) > 0) {
+                    alerts.push({ level: 'high', text: `${d.code} (${d.name}) đang có ${d.damaged} ${d.unit} hỏng cần sửa.` });
+                } else if (Number(d.inStock || 0) <= Number(d.minStock || 2)) {
+                    alerts.push({ level: 'warn', text: `${d.code} (${d.name}) tồn sẵn sàng thấp: ${d.inStock} ${d.unit} (Định mức: ${d.minStock}).` });
+                }
+            });
+            document.getElementById('alertCountBadge').textContent = alerts.length;
+            document.getElementById('dashboardAlertsList').innerHTML = alerts.length
+                ? alerts.slice(0, 15).map(a => `
+                    <div class="p-2 rounded-xl border text-[11px] flex items-start gap-2 ${a.level === 'high' ? 'bg-rose-950/30 border-rose-500/40 text-rose-200' : 'bg-amber-950/25 border-amber-500/30 text-amber-200'}">
+                        <i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i>
+                        <span>${a.text}</span>
+                    </div>
+                `).join('')
+                : `<div class="text-xs text-slate-500 text-center py-3">Tất cả thiết bị đang ổn định, không có cảnh báo.</div>`;
+
+            // Phiếu show đang chạy
+            document.getElementById('dashboardActiveShows').innerHTML = activeShows.length
+                ? activeShows.map(sh => `
+                    <div class="p-2.5 rounded-xl bg-slate-900 border border-amber-500/30 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-white truncate">${sh.name} <span class="font-mono text-[10px] text-amber-400">(${sh.code})</span></div>
+                            <div class="text-[10px] text-slate-400 mt-0.5">KH: ${sh.client} • Trả dự kiến: ${sh.returnDate}</div>
+                        </div>
+                        <button type="button" onclick="jumpToReturnShow('${sh.code}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold shrink-0">Thu hồi</button>
+                    </div>
+                `).join('')
+                : `<div class="text-xs text-slate-500 text-center py-3">Hiện chưa có show nào đang xuất thiết bị.</div>`;
+        }
+
+        function filterCatalogByZone(zone) {
+            switchTab('catalog');
+            switchSubCatalog('devices');
+            const sel = document.getElementById('catalogZoneFilter');
+            if (sel) sel.value = zone;
+            renderCatalogList();
+        }
+
+        function jumpToReturnShow(showCode) {
+            switchTab('import');
+            switchImportSubTab('return');
+            const sel = document.getElementById('importShowSelect');
+            if (sel) {
+                sel.value = showCode;
+                renderImportShowItems();
+            }
+        }
+
+        // =========================================================================
+        // 7. TAB 2: LẬP PHIẾU XUẤT SHOW
+        // =========================================================================
+        function renderExportDevicePicker() {
+            const q = (document.getElementById('exportSearchInput')?.value || '').toLowerCase().trim();
+            const zone = document.getElementById('exportZoneFilter')?.value || '';
+            const container = document.getElementById('exportDevicePickerList');
+            if (!container) return;
+
+            const filtered = appState.devices.filter(d => {
+                const matchQ = !q || d.code.toLowerCase().includes(q) || d.name.toLowerCase().includes(q) || (d.specs || '').toLowerCase().includes(q);
+                const matchZ = !zone || d.location === zone;
+                return matchQ && matchZ;
+            });
+
+            container.innerHTML = filtered.map(d => {
+                const inCart = exportCart.find(c => c.code === d.code);
+                const qtyPicked = inCart ? inCart.qty : 0;
+                const avail = Number(d.inStock || 0);
+                return `
+                    <div class="p-2.5 rounded-xl bg-slate-900/90 border ${qtyPicked > 0 ? 'border-amber-500/60' : 'border-slate-800'} flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[10px] font-mono font-bold text-sky-400">${d.code}</span>
+                                <span class="text-xs font-bold text-white truncate">${d.name}</span>
+                            </div>
+                            <div class="text-[10px] text-slate-400 mt-0.5">Sẵn sàng: <strong class="${avail > 0 ? 'text-emerald-400' : 'text-rose-400'}">${avail}</strong> ${d.unit} • ${d.location}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${qtyPicked > 0 ? `
+                                <button type="button" onclick="adjustExportCart('${d.code}', -1)" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold">-</button>
+                                <span class="w-7 text-center font-mono text-xs font-bold text-amber-300">${qtyPicked}</span>
+                            ` : ''}
+                            <button type="button" ${avail <= qtyPicked ? 'disabled' : ''} onclick="adjustExportCart('${d.code}', 1)" class="px-2.5 h-7 rounded-lg ${avail > qtyPicked ? 'bg-amber-500 text-slate-950 font-extrabold' : 'bg-slate-800 text-slate-600 cursor-not-allowed'} text-xs">+ Xuất</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function adjustExportCart(code, delta) {
+            const dev = appState.devices.find(d => d.code === code);
+            if (!dev) return;
+            const avail = Number(dev.inStock || 0);
+            const idx = exportCart.findIndex(c => c.code === code);
+            if (idx === -1 && delta > 0) {
+                if (avail < 1) {
+                    showToast(`${dev.name} đã hết tồn sẵn sàng tại kho!`, 'error');
+                    return;
+                }
+                exportCart.push({ code: dev.code, name: dev.name, unit: dev.unit, qty: 1 });
+            } else if (idx !== -1) {
+                const next = exportCart[idx].qty + delta;
+                if (next <= 0) {
+                    exportCart.splice(idx, 1);
+                } else if (next > avail) {
+                    showToast(`Chỉ còn tối đa ${avail} ${dev.unit} tại kho!`, 'warning');
+                    return;
+                } else {
+                    exportCart[idx].qty = next;
+                }
+            }
+            renderExportCart();
+            renderExportDevicePicker();
+        }
+
+        function renderExportCart() {
+            const box = document.getElementById('exportCartBox');
+            const list = document.getElementById('exportCartItems');
+            const count = document.getElementById('exportCartCount');
+            if (!box || !list || !count) return;
+
+            if (exportCart.length === 0) {
+                box.classList.add('hidden');
+                return;
+            }
+            box.classList.remove('hidden');
+            count.textContent = `${exportCart.length} mã`;
+            list.innerHTML = exportCart.map(item => `
+                <div class="flex items-center justify-between bg-slate-950/80 px-2.5 py-1.5 rounded-xl border border-amber-500/20 text-xs">
+                    <span class="text-white truncate pr-2"><strong class="font-mono text-amber-400">${item.code}</strong> ${item.name}</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <input type="number" min="1" value="${item.qty}" onchange="setExportCartQty('${item.code}', this.value)" class="w-14 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-center font-mono text-amber-300 font-bold">
+                        <span class="text-[10px] text-slate-400">${item.unit}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function setExportCartQty(code, rawVal) {
+            const dev = appState.devices.find(d => d.code === code);
+            const idx = exportCart.findIndex(c => c.code === code);
+            if (!dev || idx === -1) return;
+            let val = parseInt(rawVal, 10) || 1;
+            const avail = Number(dev.inStock || 0);
+            if (val > avail) {
+                val = avail;
+                showToast(`Tồn kho ${dev.code} chỉ còn ${avail} ${dev.unit}`, 'warning');
+            }
+            if (val <= 0) exportCart.splice(idx, 1);
+            else exportCart[idx].qty = val;
+            renderExportCart();
+            renderExportDevicePicker();
+        }
+
+        function submitExportVoucher() {
+            const showName = document.getElementById('expShowName').value.trim();
+            const client = document.getElementById('expClient').value.trim();
+            const receiver = document.getElementById('expReceiver').value;
+            const outDate = document.getElementById('expOutDate').value || todayIso();
+            const returnDate = document.getElementById('expReturnDate').value || outDate;
+            const deliverer = document.getElementById('expDeliverer').value || (currentUser ? currentUser.name : '');
+            const note = document.getElementById('expNote').value.trim();
+
+            if (!showName || !client) {
+                showToast('Vui lòng nhập Tên show và Khách hàng!', 'error');
+                return;
+            }
+            if (exportCart.length === 0) {
+                showToast('Chưa chọn thiết bị nào để xuất!', 'error');
+                return;
+            }
+
+            const showCode = `PX-${new Date().getFullYear()}-${String(appState.showTickets.length + 1).padStart(3, '0')}`;
+            const showId = `SHW-${Date.now().toString().slice(-5)}`;
+            const stamp = nowFormatted();
+
+            exportCart.forEach((item, idx) => {
+                const dev = appState.devices.find(d => d.code === item.code);
+                if (dev) {
+                    dev.inStock = Math.max(0, Number(dev.inStock || 0) - item.qty);
+                    dev.outShow = Number(dev.outShow || 0) + item.qty;
+                    dev.updatedAt = stamp;
+                }
+                appState.txDetails.push({
+                    lineId: `${showCode}-L${idx + 1}`,
+                    showCode,
+                    deviceCode: item.code,
+                    qtyOut: item.qty,
+                    qtyGood: 0,
+                    qtyDamaged: 0,
+                    qtyMissing: item.qty,
+                    photo: exportVoucherPhoto || ''
+                });
+            });
+
+            appState.showTickets.unshift({
+                id: showId,
+                code: showCode,
+                name: showName,
+                client,
+                outDate,
+                returnDate,
+                actualReturnDate: '',
+                status: 'Đang đi show',
+                manager: currentUser ? currentUser.name : deliverer,
+                items: exportCart.map(c => ({ code: c.code, name: c.name, unit: c.unit, qty: c.qty })),
+                note,
+                updatedAt: stamp,
+                deliverer,
+                receiver,
+                photo: exportVoucherPhoto || ''
+            });
+
+            addAuditLog('XUẤT SHOW', showCode, `Xuất ${exportCart.length} mã thiết bị cho show "${showName}" (Người nhận: ${receiver}).`);
+            exportCart = [];
+            exportVoucherPhoto = '';
+            document.getElementById('expShowName').value = '';
+            document.getElementById('expClient').value = '';
+            document.getElementById('expNote').value = '';
+            saveStateToStorage();
+            playFeedbackSound('success');
+            showToast(`Đã lập phiếu xuất ${showCode} và trừ tồn kho!`, 'success');
+            switchTab('dashboard');
+        }
+
+        // =========================================================================
+        // 8. TAB 3: NHẬP TRẢ SHOW & BÁO HỎNG SỬA CHỮA
+        // =========================================================================
+        function switchImportSubTab(sub) {
+            const isReturn = sub === 'return';
+            document.getElementById('impSubView-return').classList.toggle('hidden', !isReturn);
+            document.getElementById('impSubView-repairs').classList.toggle('hidden', isReturn);
+            document.getElementById('impSubBtn-return').className = isReturn
+                ? 'py-2 rounded-xl bg-slate-800 text-emerald-400 text-xs font-bold transition'
+                : 'py-2 rounded-xl text-slate-400 text-xs font-bold transition';
+            document.getElementById('impSubBtn-repairs').className = !isReturn
+                ? 'py-2 rounded-xl bg-slate-800 text-rose-400 text-xs font-bold transition'
+                : 'py-2 rounded-xl text-slate-400 text-xs font-bold transition';
+            if (!isReturn) renderRepairTicketsList();
+        }
+
+        function renderImportShowSelect() {
+            const sel = document.getElementById('importShowSelect');
+            if (!sel) return;
+            const active = appState.showTickets.filter(s => s.status === 'Đang đi show' || s.status === 'Trả thiếu / Còn nợ đồ');
+            if (active.length === 0) {
+                sel.innerHTML = `<option value="">-- Không có phiếu show nào đang chờ trả --</option>`;
+                document.getElementById('importShowMeta').textContent = 'Tất cả các show đã thu hồi đủ thiết bị về kho.';
+                document.getElementById('importItemsContainer').innerHTML = '';
+                document.getElementById('importSubmitBox').classList.add('hidden');
+                return;
+            }
+            const prev = sel.value;
+            sel.innerHTML = active.map(s => `<option value="${s.code}">${s.code} — ${s.name} (${s.client})</option>`).join('');
+            if (prev && active.some(s => s.code === prev)) sel.value = prev;
+            renderImportShowItems();
+        }
+
+        function renderImportShowItems() {
+            const code = document.getElementById('importShowSelect')?.value;
+            const show = appState.showTickets.find(s => s.code === code);
+            const metaBox = document.getElementById('importShowMeta');
+            const container = document.getElementById('importItemsContainer');
+            const submitBox = document.getElementById('importSubmitBox');
+
+            if (!show) {
+                if (submitBox) submitBox.classList.add('hidden');
+                return;
+            }
+            metaBox.innerHTML = `
+                <div><strong>Sự kiện:</strong> ${show.name} • <strong>KH:</strong> ${show.client}</div>
+                <div class="mt-0.5 text-slate-400">Xuất ngày: ${show.outDate} • Người nhận: ${show.receiver || show.manager}</div>
+            `;
+            submitBox.classList.remove('hidden');
+
+            container.innerHTML = (show.items || []).map(item => {
+                const tx = appState.txDetails.find(t => t.showCode === show.code && t.deviceCode === item.code);
+                const alreadyReturned = tx ? (Number(tx.qtyGood || 0) + Number(tx.qtyDamaged || 0)) : 0;
+                const remaining = Math.max(0, Number(item.qty || 0) - alreadyReturned);
+                return `
+                    <div class="p-3 rounded-2xl bg-slate-850 border border-slate-800 space-y-2 text-xs">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <span class="font-mono font-bold text-sky-400">${item.code}</span>
+                                <span class="font-bold text-white ml-1">${item.name}</span>
+                            </div>
+                            <button type="button" onclick="openCameraPhotoModal('return_item', '${item.code}')" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-bold flex items-center gap-1">
+                                <i data-lucide="camera" class="w-3 h-3"></i>
+                                <span>${returnItemPhotos[item.code] ? 'Đã chụp' : 'Ảnh'}</span>
+                            </button>
+                        </div>
+                        <div class="text-[11px] text-slate-400">Đã xuất: <strong class="text-white">${item.qty}</strong> ${item.unit} • Cần thu hồi: <strong class="text-amber-300">${remaining}</strong></div>
+                        <div class="grid grid-cols-3 gap-2 pt-1">
+                            <div>
+                                <label class="text-[10px] text-emerald-400 block mb-0.5">Về tốt</label>
+                                <input type="number" id="retGood-${item.code}" min="0" max="${remaining}" value="${remaining}" oninput="recalcReturnRow('${item.code}', ${remaining})" class="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-emerald-500/40 font-mono text-emerald-300 font-bold text-center">
+                            </div>
+                            <div>
+                                <label class="text-[10px] text-rose-400 block mb-0.5">Về hỏng</label>
+                                <input type="number" id="retDmg-${item.code}" min="0" max="${remaining}" value="0" oninput="recalcReturnRow('${item.code}', ${remaining})" class="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-rose-500/40 font-mono text-rose-300 font-bold text-center">
+                            </div>
+                            <div>
+                                <label class="text-[10px] text-amber-400 block mb-0.5">Còn thiếu</label>
+                                <input type="text" id="retMiss-${item.code}" readonly value="0" class="w-full px-2 py-1.5 rounded-xl bg-slate-900 border border-slate-800 font-mono text-amber-300 font-bold text-center">
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function recalcReturnRow(code, remaining) {
+            const goodEl = document.getElementById(`retGood-${code}`);
+            const dmgEl = document.getElementById(`retDmg-${code}`);
+            const missEl = document.getElementById(`retMiss-${code}`);
+            if (!goodEl || !dmgEl || !missEl) return;
+
+            let good = Math.max(0, parseInt(goodEl.value, 10) || 0);
+            let dmg = Math.max(0, parseInt(dmgEl.value, 10) || 0);
+            if (good + dmg > remaining) {
+                dmg = Math.max(0, remaining - good);
+                dmgEl.value = dmg;
+            }
+            missEl.value = Math.max(0, remaining - good - dmg);
+        }
+
+        function submitImportReturn() {
+            const code = document.getElementById('importShowSelect')?.value;
+            const show = appState.showTickets.find(s => s.code === code);
+            if (!show) return;
+
+            const stamp = nowFormatted();
+            let totalStillMissing = 0;
+            let totalDamagedCount = 0;
+
+            (show.items || []).forEach(item => {
+                const good = Math.max(0, parseInt(document.getElementById(`retGood-${item.code}`)?.value, 10) || 0);
+                const dmg = Math.max(0, parseInt(document.getElementById(`retDmg-${item.code}`)?.value, 10) || 0);
+                const miss = Math.max(0, parseInt(document.getElementById(`retMiss-${item.code}`)?.value, 10) || 0);
+                totalStillMissing += miss;
+                totalDamagedCount += dmg;
+
+                const dev = appState.devices.find(d => d.code === item.code);
+                if (dev) {
+                    dev.outShow = Math.max(0, Number(dev.outShow || 0) - (good + dmg));
+                    dev.inStock = Number(dev.inStock || 0) + good;
+                    dev.damaged = Number(dev.damaged || 0) + dmg;
+                    dev.updatedAt = stamp;
+                }
+
+                const tx = appState.txDetails.find(t => t.showCode === show.code && t.deviceCode === item.code);
+                if (tx) {
+                    tx.qtyGood = Number(tx.qtyGood || 0) + good;
+                    tx.qtyDamaged = Number(tx.qtyDamaged || 0) + dmg;
+                    tx.qtyMissing = miss;
+                    if (returnItemPhotos[item.code]) tx.photo = returnItemPhotos[item.code];
+                }
+
+                if (dmg > 0) {
+                    const ticketCode = `ERR-${Date.now().toString().slice(-4)}-${item.code.split('-')[1] || '01'}`;
+                    appState.repairTickets.unshift({
+                        id: `REP-${Date.now().toString().slice(-5)}`,
+                        ticketCode,
+                        deviceId: item.code,
+                        deviceCode: item.code,
+                        deviceName: item.name,
+                        qty: dmg,
+                        issue: `Hư hỏng khi thu hồi từ show "${show.name}" (${show.code})`,
+                        severity: 'Trung bình',
+                        status: 'Chờ sửa chữa',
+                        cost: 0,
+                        handler: currentUser ? currentUser.name : '',
+                        reportedDate: todayIso(),
+                        doneDate: '',
+                        note: show.code,
+                        updatedAt: stamp
+                    });
+                }
+            });
+
+            show.actualReturnDate = todayIso();
+            show.status = totalStillMissing === 0 ? 'Đã trả đủ' : 'Trả thiếu / Còn nợ đồ';
+            show.updatedAt = stamp;
+
+            addAuditLog('NHẬP TRẢ SHOW', show.code, `Thu hồi show "${show.name}" (${show.status}${totalDamagedCount > 0 ? `, phát sinh ${totalDamagedCount} thiết bị hỏng` : ''}).`);
+            returnItemPhotos = {};
+            saveStateToStorage();
+            playFeedbackSound('success');
+            showToast(`Đã cập nhật nhập kho cho phiếu ${show.code}!`, 'success');
+            renderImportShowSelect();
+            renderDashboard();
+        }
+
+        function renderRepairTicketsList() {
+            const box = document.getElementById('repairTicketsList');
+            if (!box) return;
+            if (appState.repairTickets.length === 0) {
+                box.innerHTML = `<div class="text-xs text-slate-500 text-center py-6 bg-slate-850 rounded-2xl border border-slate-800">Chưa có phiếu báo hỏng thiết bị nào.</div>`;
+                return;
+            }
+            box.innerHTML = appState.repairTickets.map(r => {
+                const isDone = r.status === 'Đã sửa xong' || r.status === 'Thanh lý';
+                return `
+                    <div class="p-3 rounded-2xl bg-slate-850 border ${isDone ? 'border-slate-800 opacity-75' : 'border-rose-500/40'} space-y-2 text-xs">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono font-bold text-rose-400">${r.ticketCode} • ${r.deviceCode}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isDone ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${r.status}</span>
+                        </div>
+                        <div class="font-bold text-white">${r.deviceName} <span class="text-rose-300 font-mono">(SL: ${r.qty})</span></div>
+                        <div class="text-[11px] text-slate-400">${r.issue} • Mức độ: ${r.severity}</div>
+                        ${!isDone ? `
+                            <div class="grid grid-cols-2 gap-2 pt-1">
+                                <button type="button" onclick="resolveRepairTicket('${r.ticketCode}', 'fixed')" class="py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-bold text-[11px]">Đã sửa xong (+Kho)</button>
+                                <button type="button" onclick="resolveRepairTicket('${r.ticketCode}', 'scrap')" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold text-[11px]">Thanh lý (-Tổng)</button>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openNewDamageModal() {
+            const sel = document.getElementById('dmgDeviceSelect');
+            sel.innerHTML = appState.devices.filter(d => Number(d.inStock || 0) > 0)
+                .map(d => `<option value="${d.code}">${d.code} — ${d.name} (Sẵn sàng: ${d.inStock})</option>`).join('');
+            document.getElementById('newDamageModal').classList.remove('hidden');
+        }
+
+        function closeNewDamageModal() {
+            document.getElementById('newDamageModal').classList.add('hidden');
+        }
+
+        function submitNewDamageTicket() {
+            const code = document.getElementById('dmgDeviceSelect').value;
+            const qty = Math.max(1, parseInt(document.getElementById('dmgQty').value, 10) || 1);
+            const severity = document.getElementById('dmgSeverity').value;
+            const issue = document.getElementById('dmgIssue').value.trim();
+            const dev = appState.devices.find(d => d.code === code);
+            if (!dev || !issue) {
+                showToast('Vui lòng chọn thiết bị và nhập mô tả lỗi!', 'error');
+                return;
+            }
+            if (qty > Number(dev.inStock || 0)) {
+                showToast(`Số lượng hỏng vượt quá tồn sẵn sàng (${dev.inStock})!`, 'error');
+                return;
+            }
+            const stamp = nowFormatted();
+            dev.inStock = Number(dev.inStock || 0) - qty;
+            dev.damaged = Number(dev.damaged || 0) + qty;
+            dev.updatedAt = stamp;
+
+            const ticketCode = `ERR-${Date.now().toString().slice(-5)}`;
+            appState.repairTickets.unshift({
+                id: `REP-${Date.now().toString().slice(-5)}`,
+                ticketCode,
+                deviceId: dev.code,
+                deviceCode: dev.code,
+                deviceName: dev.name,
+                qty,
+                issue,
+                severity,
+                status: 'Chờ sửa chữa',
+                cost: 0,
+                handler: currentUser ? currentUser.name : '',
+                reportedDate: todayIso(),
+                doneDate: '',
+                note: 'Báo hỏng trực tiếp tại kho',
+                updatedAt: stamp
+            });
+
+            addAuditLog('BÁO HỎNG', ticketCode, `Báo hỏng ${qty} ${dev.unit} ${dev.code} (${dev.name}): ${issue}`);
+            saveStateToStorage();
+            closeNewDamageModal();
+            renderRepairTicketsList();
+            showToast(`Đã tạo phiếu báo hỏng ${ticketCode}`, 'warning');
+        }
+
+        function resolveRepairTicket(ticketCode, action) {
+            const ticket = appState.repairTickets.find(r => r.ticketCode === ticketCode);
+            if (!ticket) return;
+            const dev = appState.devices.find(d => d.code === ticket.deviceCode);
+            const stamp = nowFormatted();
+
+            if (dev) {
+                dev.damaged = Math.max(0, Number(dev.damaged || 0) - Number(ticket.qty || 0));
+                if (action === 'fixed') {
+                    dev.inStock = Number(dev.inStock || 0) + Number(ticket.qty || 0);
+                } else {
+                    dev.total = Math.max(0, Number(dev.total || 0) - Number(ticket.qty || 0));
+                }
+                dev.updatedAt = stamp;
+            }
+
+            ticket.status = action === 'fixed' ? 'Đã sửa xong' : 'Thanh lý';
+            ticket.doneDate = todayIso();
+            ticket.updatedAt = stamp;
+
+            addAuditLog(action === 'fixed' ? 'HOÀN TẤT SỬA CHỮA' : 'THANH LÝ THIẾT BỊ', ticketCode, `${ticket.status} ${ticket.qty} ${ticket.deviceCode} (${ticket.deviceName}).`);
+            saveStateToStorage();
+            renderRepairTicketsList();
+            showToast(`Đã cập nhật trạng thái phiếu ${ticketCode}: ${ticket.status}`, 'success');
+        }
+
+        // =========================================================================
+        // 9. TAB 4: KIỂM KÊ ĐỐI SOÁT (BLIND COUNT)
+        // =========================================================================
+        function selectAuditZone(zone) {
+            currentAuditZone = zone;
+            renderAuditList();
+        }
+
+        function renderAuditList() {
+            const container = document.getElementById('auditItemsList');
+            const diffBadge = document.getElementById('auditDiffSummary');
+            const approvalBox = document.getElementById('auditManagerApprovalBox');
+            if (!container) return;
+
+            const blind = document.getElementById('blindModeToggle')?.checked;
+            const onlyDiff = document.getElementById('onlyDiffToggle')?.checked;
+            const items = appState.devices.filter(d => d.location === currentAuditZone);
+
+            let diffCount = 0;
+            const rowsHtml = items.map(d => {
+                const sysQty = Number(d.inStock || 0);
+                const hasDraft = auditDraftCounts[d.code] !== undefined && auditDraftCounts[d.code] !== '';
+                const actual = hasDraft ? Number(auditDraftCounts[d.code]) : sysQty;
+                const diff = actual - sysQty;
+                if (diff !== 0) diffCount++;
+                if (onlyDiff && diff === 0) return '';
+
+                return `
+                    <div class="p-3 rounded-2xl bg-slate-850 border ${diff !== 0 ? 'border-rose-500/70 bg-rose-950/20' : 'border-slate-800'} flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-mono font-bold text-sky-400">${d.code}</span>
+                                <span class="font-bold text-white truncate">${d.name}</span>
+                            </div>
+                            <div class="text-[10px] text-slate-400 mt-0.5">
+                                Tồn sổ: ${blind ? '<span class="italic text-slate-500">[Đã ẩn - Đếm mù]</span>' : `<strong class="font-mono text-slate-200">${sysQty}</strong> ${d.unit}`}
+                                ${diff !== 0 ? `<span class="ml-2 font-mono font-bold text-rose-400">Lệch: ${diff > 0 ? '+' + diff : diff}</span>` : ''}
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <input type="number" min="0" value="${actual}" oninput="updateAuditDraft('${d.code}', this.value)" class="w-16 px-2 py-1.5 rounded-xl bg-slate-950 border ${diff !== 0 ? 'border-rose-500 text-rose-300' : 'border-slate-700 text-white'} font-mono font-bold text-center">
+                            <span class="text-[10px] text-slate-400">${d.unit}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            diffBadge.textContent = `${diffCount} mã lệch tại ${currentAuditZone}`;
+            container.innerHTML = rowsHtml || `<div class="text-xs text-slate-500 text-center py-6">Không có thiết bị lệch số lượng trong khu vực này.</div>`;
+
+            if (approvalBox) {
+                approvalBox.innerHTML = isManagerRole()
+                    ? `<button type="button" onclick="approveZoneAudit()" class="w-full py-3 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-extrabold text-xs shadow-lg">DUYỆT & CHỐT SỔ KIỂM KÊ KHU VỰC NÀY</button>`
+                    : `<div class="text-[11px] text-center text-slate-400 bg-slate-850 p-2.5 rounded-xl border border-slate-800">Chỉ Quản lý / Nhóm trưởng mới có quyền duyệt chốt sổ điều chỉnh tồn kho.</div>`;
+            }
+        }
+
+        function updateAuditDraft(code, val) {
+            auditDraftCounts[code] = val;
+            renderAuditList();
+        }
+
+        function approveZoneAudit() {
+            if (!isManagerRole()) {
+                showToast('Bạn không có quyền duyệt chốt sổ kiểm kê!', 'error');
+                return;
+            }
+            const items = appState.devices.filter(d => d.location === currentAuditZone);
+            const stamp = nowFormatted();
+            const auditCode = `KK-${Date.now().toString().slice(-5)}`;
+            let adjusted = 0;
+
+            items.forEach(d => {
+                const sysQty = Number(d.inStock || 0);
+                const actual = auditDraftCounts[d.code] !== undefined && auditDraftCounts[d.code] !== ''
+                    ? Math.max(0, Number(auditDraftCounts[d.code]))
+                    : sysQty;
+                const diff = actual - sysQty;
+                if (diff !== 0) {
+                    adjusted++;
+                    d.inStock = actual;
+                    d.total = Math.max(0, Number(d.total || 0) + diff);
+                    d.updatedAt = stamp;
+                    appState.auditRecords.unshift({
+                        id: auditCode,
+                        date: todayIso(),
+                        zone: currentAuditZone,
+                        counter: currentUser.name,
+                        deviceCode: d.code,
+                        deviceName: d.name,
+                        sysQty,
+                        actualQty: actual,
+                        diff,
+                        note: 'Điều chỉnh sau kiểm kê',
+                        status: 'Đã duyệt',
+                        approver: currentUser.name,
+                        updatedAt: stamp
+                    });
+                }
+            });
+
+            addAuditLog('CHỐT KIỂM KÊ', auditCode, `Chốt kiểm kê ${currentAuditZone}: điều chỉnh ${adjusted} mã thiết bị lệch.`);
+            saveStateToStorage();
+            playFeedbackSound('success');
+            showToast(`Đã chốt sổ kiểm kê ${currentAuditZone} (${adjusted} mã điều chỉnh)!`, 'success');
+            renderAuditList();
+        }
+
+        // =========================================================================
+        // 10. TAB 5: DANH MỤC 68 THIẾT BỊ, ĐỒNG BỘ SHEETS, NHẬT KÝ & BÁO CÁO
+        // =========================================================================
+        function switchSubCatalog(sub) {
+            ['devices', 'sync', 'logs', 'reports'].forEach(s => {
+                document.getElementById(`subView-${s}`).classList.toggle('hidden', s !== sub);
+                document.getElementById(`subBtn-${s}`).className = s === sub
+                    ? 'py-2 rounded-xl bg-slate-800 text-sky-400 font-bold'
+                    : 'py-2 rounded-xl text-slate-400 font-bold';
+            });
+            if (sub === 'devices') renderCatalogList();
+            if (sub === 'sync') updateSyncHeaderUI();
+            if (sub === 'logs') renderAuditLogs();
+            lucide.createIcons();
+        }
+
+        function renderCatalogList() {
+            const box = document.getElementById('catalogListContainer');
+            if (!box) return;
+            const q = (document.getElementById('catalogSearchInput')?.value || '').toLowerCase().trim();
+            const zone = document.getElementById('catalogZoneFilter')?.value || '';
+            const lowOnly = document.getElementById('catalogLowOnly')?.checked;
+
+            const filtered = appState.devices.filter(d => {
+                const matchQ = !q || d.code.toLowerCase().includes(q) || d.name.toLowerCase().includes(q) || (d.category || '').toLowerCase().includes(q);
+                const matchZ = !zone || d.location === zone;
+                const matchL = !lowOnly || Number(d.inStock || 0) <= Number(d.minStock || 2);
+                return matchQ && matchZ && matchL;
+            });
+
+            box.innerHTML = filtered.map(d => {
+                const isLow = Number(d.inStock || 0) <= Number(d.minStock || 2);
+                return `
+                    <div class="p-3 rounded-2xl bg-slate-850 border ${isLow ? 'border-amber-500/40' : 'border-slate-800'} space-y-1.5 text-xs">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-mono font-bold text-sky-400">${d.code}</span>
+                                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${d.category}</span>
+                                </div>
+                                <div class="font-bold text-white mt-0.5">${d.name}</div>
+                                ${d.specs ? `<div class="text-[10px] text-slate-400 mt-0.5">${d.specs}</div>` : ''}
+                            </div>
+                            ${isStrictManager() ? `
+                                <button type="button" onclick="openEditDeviceModal('${d.code}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 shrink-0" title="Chỉnh sửa thiết bị">
+                                    <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                        <div class="grid grid-cols-4 gap-1.5 pt-1 text-center font-mono text-[11px]">
+                            <div class="bg-slate-900 rounded-lg py-1">
+                                <div class="text-[9px] text-slate-500">Tổng</div>
+                                <div class="font-bold text-white">${d.total}</div>
+                            </div>
+                            <div class="bg-slate-900 rounded-lg py-1">
+                                <div class="text-[9px] text-emerald-500">Tại kho</div>
+                                <div class="font-bold text-emerald-400">${d.inStock}</div>
+                            </div>
+                            <div class="bg-slate-900 rounded-lg py-1">
+                                <div class="text-[9px] text-amber-500">Đi show</div>
+                                <div class="font-bold text-amber-300">${d.outShow}</div>
+                            </div>
+                            <div class="bg-slate-900 rounded-lg py-1">
+                                <div class="text-[9px] text-rose-500">Hỏng</div>
+                                <div class="font-bold text-rose-400">${d.damaged}</div>
+                            </div>
+                        </div>
+                        <div class="text-[10px] text-slate-400 flex items-center justify-between pt-0.5">
+                            <span>📍 ${d.location}</span>
+                            <span>ĐVT: ${d.unit}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function openAddDeviceModal() {
+            if (!isStrictManager()) return;
+            document.getElementById('deviceModalTitle').textContent = 'Thêm Thiết Bị Mới';
+            document.getElementById('editDeviceId').value = '';
+            document.getElementById('devSku').value = `SKM-${String(appState.devices.length + 1).padStart(3, '0')}`;
+            document.getElementById('devSku').readOnly = false;
+            document.getElementById('devName').value = '';
+            document.getElementById('devCategory').value = 'LED P4 OUTDOOR';
+            document.getElementById('devUnit').value = 'Cái';
+            document.getElementById('devMinStock').value = 2;
+            document.getElementById('devSpecs').value = '';
+            document.getElementById('devInitQty').value = 1;
+            document.getElementById('devInitialQtyWrap').classList.remove('hidden');
+            populateWarehouseDropdowns();
+            document.getElementById('deviceFormModal').classList.remove('hidden');
+        }
+
+        function openEditDeviceModal(code) {
+            if (!isStrictManager()) return;
+            const dev = appState.devices.find(d => d.code === code);
+            if (!dev) return;
+            document.getElementById('deviceModalTitle').textContent = `Cập Nhật ${dev.code}`;
+            document.getElementById('editDeviceId').value = dev.code;
+            document.getElementById('devSku').value = dev.code;
+            document.getElementById('devSku').readOnly = true;
+            document.getElementById('devName').value = dev.name;
+            document.getElementById('devCategory').value = dev.category;
+            document.getElementById('devUnit').value = dev.unit;
+            document.getElementById('devMinStock').value = dev.minStock || 2;
+            document.getElementById('devSpecs').value = dev.specs || '';
+            document.getElementById('devInitialQtyWrap').classList.add('hidden');
+            populateWarehouseDropdowns();
+            document.getElementById('devLocation').value = dev.location;
+            document.getElementById('deviceFormModal').classList.remove('hidden');
+        }
+
+        function closeDeviceModal() {
+            document.getElementById('deviceFormModal').classList.add('hidden');
+        }
+
+        function saveDeviceForm() {
+            if (!isStrictManager()) return;
+            const editId = document.getElementById('editDeviceId').value;
+            const sku = document.getElementById('devSku').value.trim().toUpperCase();
+            const name = document.getElementById('devName').value.trim();
+            const category = document.getElementById('devCategory').value.trim() || 'KHÁC';
+            const unit = document.getElementById('devUnit').value.trim() || 'Cái';
+            const minStock = Math.max(0, parseInt(document.getElementById('devMinStock').value, 10) || 0);
+            const location = document.getElementById('devLocation').value;
+            const specs = document.getElementById('devSpecs').value.trim();
+            const stamp = nowFormatted();
+
+            if (!sku || !name) {
+                showToast('Vui lòng nhập Mã và Tên thiết bị!', 'error');
+                return;
+            }
+
+            if (editId) {
+                const dev = appState.devices.find(d => d.code === editId);
+                if (dev) {
+                    dev.name = name;
+                    dev.category = category;
+                    dev.unit = unit;
+                    dev.minStock = minStock;
+                    dev.location = location;
+                    dev.specs = specs;
+                    dev.updatedAt = stamp;
+                    addAuditLog('CẬP NHẬT THIẾT BỊ', dev.code, `Sửa thông tin "${name}" (${location}).`);
+                }
+            } else {
+                if (appState.devices.some(d => d.code === sku)) {
+                    showToast(`Mã thiết bị ${sku} đã tồn tại!`, 'error');
+                    return;
+                }
+                const initQty = Math.max(0, parseInt(document.getElementById('devInitQty').value, 10) || 0);
+                appState.devices.push({
+                    code: sku,
+                    qr: sku,
+                    name,
+                    category,
+                    specs,
+                    unit,
+                    total: initQty,
+                    outShow: 0,
+                    damaged: 0,
+                    inStock: initQty,
+                    location,
+                    isActive: true,
+                    updatedAt: stamp,
+                    minStock,
+                    photo: ''
+                });
+                addAuditLog('THÊM THIẾT BỊ MỚI', sku, `Thêm mới "${name}" với số lượng ban đầu ${initQty} ${unit}.`);
+            }
+
+            saveStateToStorage();
+            closeDeviceModal();
+            renderCatalogList();
+            showToast('Đã lưu thông tin thiết bị!', 'success');
+        }
+
+        function renderAuditLogs() {
+            const box = document.getElementById('auditLogListContainer');
+            if (!box) return;
+            box.innerHTML = appState.auditLogs.slice(0, 80).map(l => `
+                <div class="p-2.5 rounded-xl bg-slate-850 border border-slate-800 text-xs space-y-1">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">${l.action}</span>
+                        <span class="text-[10px] font-mono text-slate-500">${l.time}</span>
+                    </div>
+                    <div class="text-slate-200">${l.detail}</div>
+                    <div class="text-[10px] text-slate-400">Thực hiện: <strong class="text-slate-300">${l.user}</strong> (${l.role}) • Đối tượng: <span class="font-mono">${l.target}</span></div>
+                </div>
+            `).join('');
+        }
+
+        // =========================================================================
+        // 11. ENGINE ĐỒNG BỘ 2 CHIỀU GOOGLE SHEETS
+        // =========================================================================
+        function queueSyncChange(action, target) {
+            appState.pendingQueue.push({ action, target, time: nowFormatted() });
+            updateSyncHeaderUI();
+        }
+
+        function updateSyncHeaderUI() {
+            const url = (appState.gasUrl || DEFAULT_GAS_URL || '').trim();
+            const dot = document.getElementById('syncDot');
+            const text = document.getElementById('syncStatusText');
+            const queueBadge = document.getElementById('syncQueueBadge');
+            const lastBox = document.getElementById('lastSyncInfoBox');
+
+            if (dot && text) {
+                if (url) {
+                    dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+                    text.className = 'text-emerald-300 truncate';
+                    text.textContent = appState.pendingQueue.length > 0
+                        ? `Sheets sẵn sàng (${appState.pendingQueue.length} thay đổi chờ đẩy)`
+                        : 'Đã kết nối Google Sheets';
+                } else {
+                    dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+                    text.className = 'text-amber-300 truncate';
+                    text.textContent = 'Chế độ Offline (Chưa gắn URL GAS)';
+                }
+            }
+            if (queueBadge) queueBadge.textContent = `Hàng đợi: ${appState.pendingQueue.length}`;
+            if (lastBox) {
+                lastBox.innerHTML = `
+                    <div><strong>Trạng thái:</strong> ${appState.lastSync}</div>
+                    <div class="mt-0.5 text-slate-400 truncate"><strong>Endpoint:</strong> ${url || 'Chưa cấu hình'}</div>
+                `;
+            }
+        }
+
+        async function triggerManualSync() {
+            const url = (document.getElementById('gasUrlInput')?.value || appState.gasUrl || DEFAULT_GAS_URL).trim();
+            if (!url) {
+                openSyncTabDirectly();
+                showToast('Vui lòng nhập URL Google Apps Script Web App!', 'warning');
+                return;
+            }
+            appState.gasUrl = url;
+            if (appState.pendingQueue.length > 0) {
+                await pushFullToSheets();
+            } else {
+                await saveAndPullFromSheets();
+            }
+        }
+
+        async function saveAndPullFromSheets() {
+            const url = (document.getElementById('gasUrlInput')?.value || appState.gasUrl || DEFAULT_GAS_URL).trim();
+            if (!url) {
+                showToast('Vui lòng dán URL Google Apps Script Web App!', 'error');
+                return;
+            }
+            appState.gasUrl = url;
+            saveStateToStorage();
+            const icon = document.getElementById('syncIcon');
+            if (icon) icon.classList.add('animate-spin');
+
+            try {
+                const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+                const rawText = await res.text();
+                let rawData;
+                try {
+                    rawData = JSON.parse(rawText);
+                } catch (parseErr) {
+                    if (rawText && rawText.trim().startsWith('<')) {
+                        throw new Error('Apps Script trả về trang HTML. Hãy kiểm tra quyền truy cập "Anyone" (Bất kỳ ai) khi deploy Web App.');
+                    }
+                    throw new Error('Dữ liệu từ GAS không đúng định dạng JSON.');
+                }
+
+                if (!rawData || typeof rawData !== 'object') {
+                    throw new Error('Phản hồi không hợp lệ từ GAS');
+                }
+                if ((rawData.ok === false || rawData.success === false || rawData.status === 'error') && (rawData.error || rawData.message)) {
+                    throw new Error(String(rawData.error || rawData.message));
+                }
+
+                // Hỗ trợ linh hoạt nhiều cấu trúc JSON từ GAS: { ok: true, ... }, { status: 'success', data: {...} }, hoặc trả về trực tiếp
+                const payload = (!Array.isArray(rawData) && rawData.data && typeof rawData.data === 'object' && !Array.isArray(rawData.data))
+                    ? rawData.data
+                    : rawData;
+
+                const rawDevices = Array.isArray(payload)
+                    ? payload
+                    : (payload.devices || payload.thietBi || payload['Thiết bị'] || payload.items || []);
+
+                const rawStaff = Array.isArray(payload)
+                    ? []
+                    : (payload.staff || payload.nhanSu || payload['Nhân sự'] || payload.users || []);
+
+                if (Array.isArray(rawDevices) && rawDevices.length > 0) {
+                    appState.devices = rawDevices.map(row => ({
+                        code: String(row['Mã thiết bị'] || row.code || '').trim(),
+                        qr: String(row['Mã QR'] || row.qr || row['Mã thiết bị'] || row.code || '').trim(),
+                        name: String(row['Tên thiết bị'] || row.name || '').trim(),
+                        category: String(row['Phân loại'] || row.category || '').trim(),
+                        specs: String(row['Thông số'] || row.specs || '').trim(),
+                        unit: String(row['Đơn vị tính'] || row.unit || 'Cái').trim(),
+                        total: Number(row['Tổng số lượng'] ?? row.total ?? 0),
+                        outShow: Number(row['Đang đi show'] ?? row.outShow ?? 0),
+                        damaged: Number(row['Đang hỏng'] ?? row.damaged ?? 0),
+                        inStock: Number(row['Còn tại kho'] ?? row.inStock ?? 0),
+                        location: normalizeWarehouseZone(row['Vị trí kho'] || row.location),
+                        isActive: (row['Đang sử dụng'] ?? row.isActive) !== false,
+                        updatedAt: String(row['Cập nhật lúc'] || row.updatedAt || ''),
+                        minStock: Number(row['Định mức tối thiểu'] ?? row.minStock ?? 2),
+                        photo: String(row['Ảnh thiết bị'] || row.photo || '')
+                    })).filter(d => d.code);
+                }
+
+                if (Array.isArray(rawStaff) && rawStaff.length > 0) {
+                    const syncedStaff = rawStaff.map(r => ({
+                        id: String(r['ID'] || r.id || '').trim(),
+                        staffCode: String(r['Mã nhân sự'] || r.staffCode || '').trim(),
+                        name: String(r['Họ và tên'] || r.name || '').trim(),
+                        role: String(r['Chức vụ / Vai trò'] || r.role || 'Nhân viên').trim(),
+                        phone: String(r['Số điện thoại'] || r.phone || ''),
+                        status: String(r['Trạng thái'] || r.status || 'Đang làm việc'),
+                        note: String(r['Ghi chú'] || r.note || ''),
+                        pin: String(r['Mã PIN'] || r.pin || '').trim(),
+                        updatedAt: String(r['Cập nhật lúc'] || r.updatedAt || '')
+                    })).filter(s => s.id && s.pin);
+                    if (syncedStaff.length > 0) appState.staff = syncedStaff;
+                }
+
+                appState.lastSync = `Kéo dữ liệu thành công lúc ${nowFormatted()}`;
+                saveStateToStorage();
+                populateWarehouseDropdowns();
+                renderDashboard();
+                renderCatalogList();
+                updateSyncHeaderUI();
+                playFeedbackSound('success');
+                showToast('Đã đồng bộ dữ liệu từ Google Sheets!', 'success');
+            } catch (err) {
+                console.error(err);
+                appState.lastSync = `Lỗi kéo Sheets (${nowFormatted()}) - Dùng dữ liệu Local`;
+                updateSyncHeaderUI();
+                showToast(err.message || 'Không thể đọc từ GAS URL. Kiểm tra quyền truy cập "Anyone" khi deploy!', 'error');
+            } finally {
+                if (icon) icon.classList.remove('animate-spin');
+            }
+        }
+
+        async function pushFullToSheets() {
+            const url = (document.getElementById('gasUrlInput')?.value || appState.gasUrl || DEFAULT_GAS_URL).trim();
+            if (!url) {
+                showToast('Vui lòng dán URL Google Apps Script Web App!', 'error');
+                return;
+            }
+            appState.gasUrl = url;
+            const icon = document.getElementById('syncIcon');
+            if (icon) icon.classList.add('animate-spin');
+
+            try {
+                await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'syncAll',
+                        devices: appState.devices,
+                        shows: appState.showTickets,
+                        txDetails: appState.txDetails,
+                        repairs: appState.repairTickets,
+                        audit: appState.auditRecords,
+                        logs: appState.auditLogs
+                    })
+                });
+                appState.pendingQueue = [];
+                appState.lastSync = `Đã đẩy lên Google Sheets lúc ${nowFormatted()}`;
+                saveStateToStorage();
+                updateSyncHeaderUI();
+                playFeedbackSound('success');
+                showToast('Đã đẩy toàn bộ dữ liệu lên Google Sheets!', 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('Lỗi kết nối mạng khi đẩy dữ liệu lên Google Sheets!', 'error');
+            } finally {
+                if (icon) icon.classList.remove('animate-spin');
+            }
+        }
+
+        function copyAppsScriptCode() {
+            const box = document.getElementById('gasCodeBox');
+            if (!box) return;
+            box.select();
+            document.execCommand('copy');
+            showToast('Đã sao chép mã Code.gs vào bộ nhớ tạm!', 'success');
+        }
+
+        // =========================================================================
+        // 12. QUÉT MÃ QR, CHỤP ẢNH HIỆN TRƯỜNG & XUẤT BÁO CÁO CSV / PDF
+        // =========================================================================
+        function openQrScanner(mode) {
+            qrScannerMode = mode;
+            const modal = document.getElementById('qrScannerModal');
+            const mockBox = document.getElementById('qrMockButtons');
+            const fallback = document.getElementById('qrFallbackOverlay');
+            document.getElementById('manualQrInput').value = '';
+            modal.classList.remove('hidden');
+
+            mockBox.innerHTML = appState.devices.slice(0, 8).map(d => `
+                <button type="button" onclick="handleScannedCode('${d.code}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left text-[10px] truncate">
+                    <strong class="font-mono text-sky-400">${d.code}</strong> <span class="text-slate-300">${d.name}</span>
+                </button>
+            `).join('');
+
+            try {
+                if (typeof Html5Qrcode !== 'undefined') {
+                    fallback.classList.add('hidden');
+                    html5QrInstance = new Html5Qrcode('qrReaderViewport');
+                    html5QrInstance.start(
+                        { facingMode: 'environment' },
+                        { fps: 10, qrbox: { width: 200, height: 200 } },
+                        (decodedText) => handleScannedCode(decodedText),
+                        () => {}
+                    ).catch(() => fallback.classList.remove('hidden'));
+                } else {
+                    fallback.classList.remove('hidden');
+                }
+            } catch (_) {
+                fallback.classList.remove('hidden');
+            }
+        }
+
+        function closeQrScanner() {
+            const modal = document.getElementById('qrScannerModal');
+            modal.classList.add('hidden');
+            if (html5QrInstance) {
+                html5QrInstance.stop().catch(() => {});
+                html5QrInstance = null;
+            }
+        }
+
+        function submitManualQrCode() {
+            const code = document.getElementById('manualQrInput').value.trim().toUpperCase();
+            if (code) handleScannedCode(code);
+        }
+
+        function handleScannedCode(rawCode) {
+            const code = String(rawCode || '').trim().toUpperCase();
+            const dev = appState.devices.find(d => d.code.toUpperCase() === code || (d.qr && d.qr.toUpperCase() === code));
+            if (!dev) {
+                playFeedbackSound('error');
+                showToast(`Không tìm thấy thiết bị có mã "${code}"!`, 'error');
+                return;
+            }
+            closeQrScanner();
+            playFeedbackSound('success');
+
+            if (qrScannerMode === 'export') {
+                adjustExportCart(dev.code, 1);
+                showToast(`Đã thêm ${dev.code} (${dev.name}) vào phiếu xuất!`, 'success');
+            } else if (qrScannerMode === 'audit') {
+                selectAuditZone(dev.location);
+                document.getElementById('auditZoneSelect').value = dev.location;
+                const prev = auditDraftCounts[dev.code] !== undefined ? Number(auditDraftCounts[dev.code]) : Number(dev.inStock || 0);
+                auditDraftCounts[dev.code] = prev + 1;
+                renderAuditList();
+                showToast(`Đã đếm +1 cho ${dev.code} (${dev.name})`, 'success');
+            } else {
+                switchTab('catalog');
+                switchSubCatalog('devices');
+                document.getElementById('catalogSearchInput').value = dev.code;
+                renderCatalogList();
+                showToast(`Đã mở thẻ thiết bị ${dev.code} - Tồn kho: ${dev.inStock} ${dev.unit}`, 'info');
+            }
+        }
+
+        function openCameraPhotoModal(type, id) {
+            cameraPhotoContext = { type, id };
+            document.getElementById('cameraTargetLabel').textContent = type === 'export_voucher'
+                ? 'Chụp ảnh bàn giao xuất show'
+                : `Chụp ảnh kiểm tra ${id}`;
+            document.getElementById('cameraPhotoModal').classList.remove('hidden');
+        }
+
+        function closeCameraPhotoModal() {
+            document.getElementById('cameraPhotoModal').classList.add('hidden');
+        }
+
+        function handleRealPhotoUpload(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const label = `IMG_${file.name}_${nowFormatted()}`;
+            applyCapturedPhotoLabel(label);
+        }
+
+        function captureSimulatedPhoto() {
+            const label = `PHOTO_${cameraPhotoContext.id}_${nowFormatted()}`;
+            applyCapturedPhotoLabel(label);
+        }
+
+        function applyCapturedPhotoLabel(label) {
+            if (cameraPhotoContext.type === 'export_voucher') {
+                exportVoucherPhoto = label;
+                const btn = document.getElementById('btnExportPhoto');
+                if (btn) btn.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i><span class="text-emerald-300">Đã đính kèm</span>`;
+            } else if (cameraPhotoContext.type === 'return_item') {
+                returnItemPhotos[cameraPhotoContext.id] = label;
+                renderImportShowItems();
+            }
+            closeCameraPhotoModal();
+            lucide.createIcons();
+            showToast('Đã đính kèm ảnh đối soát!', 'success');
+        }
+
+        function exportTabCSV(type) {
+            let rows = [];
+            let filename = `SKMLED_${type}_${todayIso()}.csv`;
+            if (type === 'devices') {
+                rows.push(['Mã thiết bị', 'Tên thiết bị', 'Phân loại', 'ĐVT', 'Tổng SL', 'Đang đi show', 'Đang hỏng', 'Còn tại kho', 'Vị trí kho']);
+                appState.devices.forEach(d => rows.push([d.code, d.name, d.category, d.unit, d.total, d.outShow, d.damaged, d.inStock, d.location]));
+            } else if (type === 'shows') {
+                rows.push(['Mã phiếu', 'Tên show', 'Khách hàng', 'Ngày xuất', 'Ngày trả dự kiến', 'Trạng thái', 'Người giao', 'Người nhận']);
+                appState.showTickets.forEach(s => rows.push([s.code, s.name, s.client, s.outDate, s.returnDate, s.status, s.deliverer, s.receiver]));
+            } else if (type === 'repairs') {
+                rows.push(['Mã phiếu lỗi', 'Mã thiết bị', 'Tên thiết bị', 'Số lượng', 'Tình trạng lỗi', 'Trạng thái', 'Ngày báo']);
+                appState.repairTickets.forEach(r => rows.push([r.ticketCode, r.deviceCode, r.deviceName, r.qty, r.issue, r.status, r.reportedDate]));
+            } else {
+                rows.push(['Mã kiểm kê', 'Ngày', 'Khu vực', 'Mã thiết bị', 'Tên thiết bị', 'Tồn sổ', 'Thực tế', 'Chênh lệch', 'Người duyệt']);
+                appState.auditRecords.forEach(a => rows.push([a.id, a.date, a.zone, a.deviceCode, a.deviceName, a.sysQty, a.actualQty, a.diff, a.approver]));
+            }
+
+            const csvContent = '\uFEFF' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            link.click();
+            showToast(`Đã xuất file ${filename}`, 'success');
+        }
+
+        function openPdfPrintPreview() {
+            const area = document.getElementById('printArea');
+            area.innerHTML = `
+                <div class="border-b-2 border-slate-800 pb-3 flex justify-between items-end">
+                    <div>
+                        <h1 class="text-lg font-extrabold uppercase">BÁO CÁO TỒN KHO THIẾT BỊ SKMLED</h1>
+                        <p class="text-slate-600">Nguồn dữ liệu: XUẤT NHẬP KHO SKMLED • Người xuất: ${currentUser ? currentUser.name : ''}</p>
+                    </div>
+                    <div class="text-right text-slate-600">Ngày in: ${nowFormatted()}</div>
+                </div>
+                <table class="w-full border-collapse border border-slate-400 text-[11px]">
+                    <thead>
+                        <tr class="bg-slate-200">
+                            <th class="border border-slate-400 p-1.5 text-left">Mã</th>
+                            <th class="border border-slate-400 p-1.5 text-left">Tên thiết bị</th>
+                            <th class="border border-slate-400 p-1.5 text-left">Khu vực</th>
+                            <th class="border border-slate-400 p-1.5 text-right">Tổng</th>
+                            <th class="border border-slate-400 p-1.5 text-right">Tại kho</th>
+                            <th class="border border-slate-400 p-1.5 text-right">Đi show</th>
+                            <th class="border border-slate-400 p-1.5 text-right">Hỏng</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${appState.devices.map(d => `
+                            <tr>
+                                <td class="border border-slate-400 p-1 font-mono">${d.code}</td>
+                                <td class="border border-slate-400 p-1">${d.name}</td>
+                                <td class="border border-slate-400 p-1">${d.location}</td>
+                                <td class="border border-slate-400 p-1 text-right">${d.total}</td>
+                                <td class="border border-slate-400 p-1 text-right font-bold">${d.inStock}</td>
+                                <td class="border border-slate-400 p-1 text-right">${d.outShow}</td>
+                                <td class="border border-slate-400 p-1 text-right">${d.damaged}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+            document.getElementById('pdfPreviewModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closePdfPrintPreview() {
+            document.getElementById('pdfPreviewModal').classList.add('hidden');
+        }
+
+        window.onload = function() {
+            loadStateFromStorage();
+            const gasInput = document.getElementById('gasUrlInput');
+            if (gasInput) gasInput.value = appState.gasUrl || DEFAULT_GAS_URL;
+            renderStaffSelector();
+            renderPinDots();
+            lucide.createIcons();
+        };
+    </script>
 </body>
 </html>
