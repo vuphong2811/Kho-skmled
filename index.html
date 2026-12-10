@@ -721,9 +721,10 @@
     <script>
         // =========================================================================
         // 1. MÃ GOOGLE APPS SCRIPT (Code.gs) ĐỒNG BỘ 7 TAB TRANG TÍNH SKMLED
+        //    HỖ TRỢ KHÓA ĐỒNG THỜI (LockService) & CỘNG/TRỪ TƯƠNG ĐỐI CHỐNG GHI ĐÈ
         // =========================================================================
         const GOOGLE_APPS_SCRIPT_CODE = `// =====================================================================
-// GOOGLE APPS SCRIPT - ĐỒNG BỘ 2 CHIỀU "XUẤT NHẬP KHO SKMLED"
+// GOOGLE APPS SCRIPT - ĐỒNG BỘ 2 CHIỀU CHỐNG GHI ĐÈ "XUẤT NHẬP KHO SKMLED"
 // Gắn vào: Tiện ích mở rộng -> Apps Script -> Triển khai -> Ứng dụng web
 // =====================================================================
 const SHEET_NAMES = {
@@ -736,11 +737,10 @@ const SHEET_NAMES = {
   LOGS: 'Nhật ký biến động'
 };
 
-function doGet(e) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const result = {
+function getFullSnapshot_(ss) {
+  return {
     ok: true,
-    success: true,
+    mode: 'atomic',
     timestamp: new Date().toISOString(),
     devices: readSheetRows_(ss, SHEET_NAMES.DEVICES),
     staff: readSheetRows_(ss, SHEET_NAMES.STAFF),
@@ -750,26 +750,171 @@ function doGet(e) {
     audit: readSheetRows_(ss, SHEET_NAMES.AUDIT),
     logs: readSheetRows_(ss, SHEET_NAMES.LOGS)
   };
-  return ContentService.createTextOutput(JSON.stringify(result))
+}
+
+function doGet(e) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ContentService.createTextOutput(JSON.stringify(getFullSnapshot_(ss)))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
 function doPost(e) {
+  const lock = LockService.getScriptLock();
   try {
-    const payload = JSON.parse(e.postData.contents || '{}');
+    // Khóa tuần tự tối đa 20 giây để tránh 2 người ghi đè nhau cùng lúc
+    lock.waitLock(20000);
+    const payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    if (payload.action === 'applyOps' && Array.isArray(payload.ops)) {
+      const props = PropertiesService.getScriptProperties();
+      let processed = [];
+      try {
+        processed = JSON.parse(props.getProperty('PROCESSED_OP_IDS') || '[]');
+      } catch (_) { processed = []; }
+      const processedSet = new Set(processed);
+      const ackIds = [];
+
+      payload.ops.forEach(op => {
+        if (!op || !op.opId) return;
+        ackIds.push(op.opId);
+        // Bỏ qua nếu opId này đã được xử lý trước đó (chống lặp khi rớt mạng)
+        if (processedSet.has(op.opId)) return;
+        applySingleAtomicOp_(ss, op);
+        processedSet.add(op.opId);
+      });
+
+      const trimmedIds = Array.from(processedSet).slice(-200);
+      props.setProperty('PROCESSED_OP_IDS', JSON.stringify(trimmedIds));
+
+      const snapshot = getFullSnapshot_(ss);
+      snapshot.ackOpIds = ackIds;
+      return ContentService.createTextOutput(JSON.stringify(snapshot))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // Hỗ trợ đồng bộ ghi toàn bộ khi quản lý bấm "Đẩy lên Sheets"
     if (payload.devices) writeDevices_(ss, payload.devices);
     if (payload.shows) writeShows_(ss, payload.shows);
     if (payload.txDetails) writeTxDetails_(ss, payload.txDetails);
     if (payload.repairs) writeRepairs_(ss, payload.repairs);
     if (payload.audit) writeAudit_(ss, payload.audit);
     if (payload.logs) writeLogs_(ss, payload.logs);
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, syncedAt: new Date().toISOString() }))
+
+    const snapshot = getFullSnapshot_(ss);
+    snapshot.syncedAt = new Date().toISOString();
+    return ContentService.createTextOutput(JSON.stringify(snapshot))
       .setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
       .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    try { lock.releaseLock(); } catch (_) {}
   }
+}
+
+function applySingleAtomicOp_(ss, op) {
+  const p = op.payload || {};
+  // 1. Áp dụng biến động cộng/trừ tương đối lên tồn kho hiện tại trên Sheets
+  if (Array.isArray(p.deltas) && p.deltas.length > 0) {
+    applyDeviceDeltas_(ss, p.deltas, op.time || '');
+  }
+  // 2. Thêm mới hoặc cập nhật thông tin danh mục thiết bị
+  if (p.upsertDevice) {
+    upsertDeviceRow_(ss, p.upsertDevice);
+  }
+  // 3. Thêm/cập nhật Phiếu Show
+  if (p.show) {
+    upsertByKey_(ss, SHEET_NAMES.SHOWS, 1, p.show.code, [
+      p.show.id, p.show.code, p.show.name, p.show.client, p.show.outDate, p.show.returnDate,
+      p.show.actualReturnDate || '', p.show.status, p.show.manager, JSON.stringify(p.show.items || []),
+      p.show.note || '', p.show.updatedAt || '', p.show.deliverer || '', p.show.receiver || '', p.show.photo || ''
+    ]);
+  }
+  // 4. Thêm/cập nhật Chi tiết xuất nhập
+  if (Array.isArray(p.txDetails)) {
+    p.txDetails.forEach(t => {
+      upsertByKey_(ss, SHEET_NAMES.TX_DETAILS, 0, t.lineId, [
+        t.lineId, t.showCode, t.deviceCode, Number(t.qtyOut || 0),
+        Number(t.qtyGood || 0), Number(t.qtyDamaged || 0), Number(t.qtyMissing || 0), t.photo || ''
+      ]);
+    });
+  }
+  // 5. Thêm/cập nhật Phiếu báo hỏng & sửa chữa
+  if (Array.isArray(p.repairs)) {
+    p.repairs.forEach(r => {
+      upsertByKey_(ss, SHEET_NAMES.REPAIRS, 1, r.ticketCode, [
+        r.id, r.ticketCode, r.deviceId || r.deviceCode, r.deviceCode, r.deviceName,
+        Number(r.qty || 0), r.issue, r.severity, r.status, Number(r.cost || 0),
+        r.handler || '', r.reportedDate, r.doneDate || '', r.note || '', r.updatedAt || ''
+      ]);
+    });
+  }
+  // 6. Ghi nhận kết quả kiểm kê
+  if (Array.isArray(p.auditRecords) && p.auditRecords.length > 0) {
+    const sh = ss.getSheetByName(SHEET_NAMES.AUDIT);
+    if (sh) {
+      const rows = p.auditRecords.map(a => [
+        a.id, a.date, a.zone, a.counter, a.deviceCode, a.deviceName,
+        Number(a.sysQty || 0), Number(a.actualQty || 0), Number(a.diff || 0),
+        a.note || '', a.status, a.approver || '', a.updatedAt || ''
+      ]);
+      sh.getRange(sh.getLastRow() + 1, 1, rows.length, 13).setValues(rows);
+    }
+  }
+  // 7. Ghi thêm dòng nhật ký biến động mới lên đầu
+  if (p.log) {
+    const sh = ss.getSheetByName(SHEET_NAMES.LOGS);
+    if (sh) {
+      sh.insertRowBefore(2);
+      sh.getRange(2, 1, 1, 6).setValues([[p.log.time, p.log.user, p.log.role, p.log.action, p.log.target, p.log.detail]]);
+    }
+  }
+}
+
+function applyDeviceDeltas_(ss, deltas, stamp) {
+  const sh = ss.getSheetByName(SHEET_NAMES.DEVICES);
+  if (!sh || sh.getLastRow() < 2) return;
+  const numRows = sh.getLastRow() - 1;
+  const values = sh.getRange(2, 1, numRows, 15).getValues();
+  const deltaMap = {};
+  deltas.forEach(d => { deltaMap[String(d.code).trim()] = d; });
+
+  for (let i = 0; i < values.length; i++) {
+    const code = String(values[i][0]).trim();
+    const d = deltaMap[code];
+    if (!d) continue;
+    values[i][6] = Math.max(0, Number(values[i][6] || 0) + Number(d.deltaTotal || 0));
+    values[i][7] = Math.max(0, Number(values[i][7] || 0) + Number(d.deltaOutShow || 0));
+    values[i][8] = Math.max(0, Number(values[i][8] || 0) + Number(d.deltaDamaged || 0));
+    values[i][9] = Math.max(0, Number(values[i][9] || 0) + Number(d.deltaInStock || 0));
+    if (stamp) values[i][12] = stamp;
+  }
+  sh.getRange(2, 1, numRows, 15).setValues(values);
+}
+
+function upsertDeviceRow_(ss, d) {
+  upsertByKey_(ss, SHEET_NAMES.DEVICES, 0, d.code, [
+    d.code, d.qr || d.code, d.name, d.category, d.specs || '', d.unit,
+    Number(d.total || 0), Number(d.outShow || 0), Number(d.damaged || 0), Number(d.inStock || 0),
+    d.location, d.isActive !== false, d.updatedAt || '', Number(d.minStock || 2), d.photo || ''
+  ]);
+}
+
+function upsertByKey_(ss, sheetName, keyColIdx, keyVal, rowValues) {
+  const sh = ss.getSheetByName(sheetName);
+  if (!sh) return;
+  const lastRow = sh.getLastRow();
+  if (lastRow >= 2) {
+    const data = sh.getRange(2, 1, lastRow - 1, rowValues.length).getValues();
+    for (let i = 0; i < data.length; i++) {
+      if (String(data[i][keyColIdx]).trim() === String(keyVal).trim()) {
+        sh.getRange(i + 2, 1, 1, rowValues.length).setValues([rowValues]);
+        return;
+      }
+    }
+  }
+  sh.getRange(lastRow + 1, 1, 1, rowValues.length).setValues([rowValues]);
 }
 
 function readSheetRows_(ss, name) {
@@ -1024,13 +1169,14 @@ function writeLogs_(ss, list) {
             }));
         }
 
-        // State lưu trữ đồng bộ LocalStorage + Google Sheets
+        // State lưu trữ đồng bộ LocalStorage + Google Sheets (Hỗ trợ đa người dùng)
         const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyNDnAS5cg2TUWVyjKq4BKCEd3k2l5zP2AU0yliTLZnWHNk6x8SlEFwzqO5OLEWk1fy/exec';
         const STORAGE_KEY = 'SKMLED_WMS_DATA_V2';
         let appState = {
             gasUrl: localStorage.getItem('SKMLED_GAS_URL') || DEFAULT_GAS_URL,
             lastSync: 'Sẵn sàng đồng bộ Google Sheets',
             pendingQueue: [],
+            pendingOps: [],
             staff: [...DEFAULT_STAFF],
             devices: buildDefaultDevices(),
             showTickets: [],
@@ -1050,6 +1196,10 @@ function writeLogs_(ss, list) {
         };
 
         let currentUser = null;
+        let activeTabName = 'dashboard';
+        let syncInFlight = false;
+        let realtimeSyncTimer = null;
+        let autoFlushDebounceTimer = null;
         let selectedStaffId = '';
         let enteredPin = '';
         let exportCart = [];
@@ -1081,6 +1231,8 @@ function writeLogs_(ss, list) {
                     const parsed = JSON.parse(raw);
                     if (parsed.devices && parsed.devices.length > 0) {
                         appState = { ...appState, ...parsed };
+                        if (!Array.isArray(appState.pendingOps)) appState.pendingOps = [];
+                        if (!Array.isArray(appState.pendingQueue)) appState.pendingQueue = [];
                         if (!appState.gasUrl || !String(appState.gasUrl).trim()) {
                             appState.gasUrl = localStorage.getItem('SKMLED_GAS_URL') || DEFAULT_GAS_URL;
                         }
@@ -1157,15 +1309,42 @@ function writeLogs_(ss, list) {
         }
 
         function addAuditLog(action, target, detail) {
-            appState.auditLogs.unshift({
+            const logEntry = {
                 time: nowFormatted(),
                 user: currentUser ? currentUser.name : 'Hệ thống',
                 role: currentUser ? currentUser.role : 'Quản lý',
                 action,
                 target,
                 detail
-            });
-            queueSyncChange(action, target);
+            };
+            appState.auditLogs.unshift(logEntry);
+            return logEntry;
+        }
+
+        function generateOpId(prefix = 'OP') {
+            return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+        }
+
+        function enqueueAtomicOp(type, payload) {
+            const op = {
+                opId: generateOpId(type),
+                type,
+                time: nowFormatted(),
+                actor: currentUser ? currentUser.name : 'Hệ thống',
+                payload
+            };
+            appState.pendingOps.push(op);
+            appState.pendingQueue.push({ action: type, target: op.opId, time: op.time });
+            updateSyncHeaderUI();
+            saveStateToStorage();
+            scheduleAutoFlush();
+        }
+
+        function scheduleAutoFlush() {
+            if (autoFlushDebounceTimer) clearTimeout(autoFlushDebounceTimer);
+            autoFlushDebounceTimer = setTimeout(() => {
+                flushPendingOps({ silent: true });
+            }, 250);
         }
 
         // =========================================================================
@@ -1309,11 +1488,13 @@ function writeLogs_(ss, list) {
             addAuditLog('ĐĂNG NHẬP', staff.id, `Đăng nhập hệ thống với vai trò ${staff.role}.`);
             saveStateToStorage();
             switchTab('dashboard');
+            startRealtimeSyncLoop();
             playFeedbackSound('success');
             showToast(`Xin chào ${staff.name} (${staff.role})`, 'success');
         }
 
         function logout() {
+            stopRealtimeSyncLoop();
             currentUser = null;
             selectedStaffId = '';
             enteredPin = '';
@@ -1326,6 +1507,7 @@ function writeLogs_(ss, list) {
         // 5. ĐIỀU HƯỚNG TAB CHÍNH
         // =========================================================================
         function switchTab(tab) {
+            activeTabName = tab;
             const tabs = ['dashboard', 'export', 'import', 'audit', 'catalog'];
             tabs.forEach(t => {
                 const sec = document.getElementById(`tab-${t}`);
@@ -1614,6 +1796,8 @@ function writeLogs_(ss, list) {
             const showCode = `PX-${new Date().getFullYear()}-${String(appState.showTickets.length + 1).padStart(3, '0')}`;
             const showId = `SHW-${Date.now().toString().slice(-5)}`;
             const stamp = nowFormatted();
+            const deltas = [];
+            const newTxDetails = [];
 
             exportCart.forEach((item, idx) => {
                 const dev = appState.devices.find(d => d.code === item.code);
@@ -1622,7 +1806,14 @@ function writeLogs_(ss, list) {
                     dev.outShow = Number(dev.outShow || 0) + item.qty;
                     dev.updatedAt = stamp;
                 }
-                appState.txDetails.push({
+                deltas.push({
+                    code: item.code,
+                    deltaInStock: -item.qty,
+                    deltaOutShow: item.qty,
+                    deltaDamaged: 0,
+                    deltaTotal: 0
+                });
+                const txLine = {
                     lineId: `${showCode}-L${idx + 1}`,
                     showCode,
                     deviceCode: item.code,
@@ -1631,10 +1822,12 @@ function writeLogs_(ss, list) {
                     qtyDamaged: 0,
                     qtyMissing: item.qty,
                     photo: exportVoucherPhoto || ''
-                });
+                };
+                appState.txDetails.push(txLine);
+                newTxDetails.push(txLine);
             });
 
-            appState.showTickets.unshift({
+            const newShow = {
                 id: showId,
                 code: showCode,
                 name: showName,
@@ -1650,9 +1843,16 @@ function writeLogs_(ss, list) {
                 deliverer,
                 receiver,
                 photo: exportVoucherPhoto || ''
-            });
+            };
+            appState.showTickets.unshift(newShow);
 
-            addAuditLog('XUẤT SHOW', showCode, `Xuất ${exportCart.length} mã thiết bị cho show "${showName}" (Người nhận: ${receiver}).`);
+            const logEntry = addAuditLog('XUẤT SHOW', showCode, `Xuất ${exportCart.length} mã thiết bị cho show "${showName}" (Người nhận: ${receiver}).`);
+            enqueueAtomicOp('EXPORT_SHOW', {
+                deltas,
+                show: newShow,
+                txDetails: newTxDetails,
+                log: logEntry
+            });
             exportCart = [];
             exportVoucherPhoto = '';
             document.getElementById('expShowName').value = '';
@@ -1660,7 +1860,7 @@ function writeLogs_(ss, list) {
             document.getElementById('expNote').value = '';
             saveStateToStorage();
             playFeedbackSound('success');
-            showToast(`Đã lập phiếu xuất ${showCode} và trừ tồn kho!`, 'success');
+            showToast(`Đã lập phiếu xuất ${showCode} và đồng bộ tồn kho!`, 'success');
             switchTab('dashboard');
         }
 
@@ -1774,6 +1974,9 @@ function writeLogs_(ss, list) {
             const stamp = nowFormatted();
             let totalStillMissing = 0;
             let totalDamagedCount = 0;
+            const deltas = [];
+            const updatedTxDetails = [];
+            const createdRepairs = [];
 
             (show.items || []).forEach(item => {
                 const good = Math.max(0, parseInt(document.getElementById(`retGood-${item.code}`)?.value, 10) || 0);
@@ -1789,6 +1992,13 @@ function writeLogs_(ss, list) {
                     dev.damaged = Number(dev.damaged || 0) + dmg;
                     dev.updatedAt = stamp;
                 }
+                deltas.push({
+                    code: item.code,
+                    deltaOutShow: -(good + dmg),
+                    deltaInStock: good,
+                    deltaDamaged: dmg,
+                    deltaTotal: 0
+                });
 
                 const tx = appState.txDetails.find(t => t.showCode === show.code && t.deviceCode === item.code);
                 if (tx) {
@@ -1796,11 +2006,12 @@ function writeLogs_(ss, list) {
                     tx.qtyDamaged = Number(tx.qtyDamaged || 0) + dmg;
                     tx.qtyMissing = miss;
                     if (returnItemPhotos[item.code]) tx.photo = returnItemPhotos[item.code];
+                    updatedTxDetails.push({ ...tx });
                 }
 
                 if (dmg > 0) {
                     const ticketCode = `ERR-${Date.now().toString().slice(-4)}-${item.code.split('-')[1] || '01'}`;
-                    appState.repairTickets.unshift({
+                    const rep = {
                         id: `REP-${Date.now().toString().slice(-5)}`,
                         ticketCode,
                         deviceId: item.code,
@@ -1816,7 +2027,9 @@ function writeLogs_(ss, list) {
                         doneDate: '',
                         note: show.code,
                         updatedAt: stamp
-                    });
+                    };
+                    appState.repairTickets.unshift(rep);
+                    createdRepairs.push(rep);
                 }
             });
 
@@ -1824,7 +2037,14 @@ function writeLogs_(ss, list) {
             show.status = totalStillMissing === 0 ? 'Đã trả đủ' : 'Trả thiếu / Còn nợ đồ';
             show.updatedAt = stamp;
 
-            addAuditLog('NHẬP TRẢ SHOW', show.code, `Thu hồi show "${show.name}" (${show.status}${totalDamagedCount > 0 ? `, phát sinh ${totalDamagedCount} thiết bị hỏng` : ''}).`);
+            const logEntry = addAuditLog('NHẬP TRẢ SHOW', show.code, `Thu hồi show "${show.name}" (${show.status}${totalDamagedCount > 0 ? `, phát sinh ${totalDamagedCount} thiết bị hỏng` : ''}).`);
+            enqueueAtomicOp('IMPORT_RETURN', {
+                deltas,
+                show: { ...show },
+                txDetails: updatedTxDetails,
+                repairs: createdRepairs,
+                log: logEntry
+            });
             returnItemPhotos = {};
             saveStateToStorage();
             playFeedbackSound('success');
@@ -1892,7 +2112,7 @@ function writeLogs_(ss, list) {
             dev.updatedAt = stamp;
 
             const ticketCode = `ERR-${Date.now().toString().slice(-5)}`;
-            appState.repairTickets.unshift({
+            const newRepair = {
                 id: `REP-${Date.now().toString().slice(-5)}`,
                 ticketCode,
                 deviceId: dev.code,
@@ -1908,9 +2128,21 @@ function writeLogs_(ss, list) {
                 doneDate: '',
                 note: 'Báo hỏng trực tiếp tại kho',
                 updatedAt: stamp
-            });
+            };
+            appState.repairTickets.unshift(newRepair);
 
-            addAuditLog('BÁO HỎNG', ticketCode, `Báo hỏng ${qty} ${dev.unit} ${dev.code} (${dev.name}): ${issue}`);
+            const logEntry = addAuditLog('BÁO HỎNG', ticketCode, `Báo hỏng ${qty} ${dev.unit} ${dev.code} (${dev.name}): ${issue}`);
+            enqueueAtomicOp('REPORT_DAMAGE', {
+                deltas: [{
+                    code: dev.code,
+                    deltaInStock: -qty,
+                    deltaDamaged: qty,
+                    deltaOutShow: 0,
+                    deltaTotal: 0
+                }],
+                repairs: [newRepair],
+                log: logEntry
+            });
             saveStateToStorage();
             closeNewDamageModal();
             renderRepairTicketsList();
@@ -1922,13 +2154,14 @@ function writeLogs_(ss, list) {
             if (!ticket) return;
             const dev = appState.devices.find(d => d.code === ticket.deviceCode);
             const stamp = nowFormatted();
+            const qty = Number(ticket.qty || 0);
 
             if (dev) {
-                dev.damaged = Math.max(0, Number(dev.damaged || 0) - Number(ticket.qty || 0));
+                dev.damaged = Math.max(0, Number(dev.damaged || 0) - qty);
                 if (action === 'fixed') {
-                    dev.inStock = Number(dev.inStock || 0) + Number(ticket.qty || 0);
+                    dev.inStock = Number(dev.inStock || 0) + qty;
                 } else {
-                    dev.total = Math.max(0, Number(dev.total || 0) - Number(ticket.qty || 0));
+                    dev.total = Math.max(0, Number(dev.total || 0) - qty);
                 }
                 dev.updatedAt = stamp;
             }
@@ -1937,7 +2170,18 @@ function writeLogs_(ss, list) {
             ticket.doneDate = todayIso();
             ticket.updatedAt = stamp;
 
-            addAuditLog(action === 'fixed' ? 'HOÀN TẤT SỬA CHỮA' : 'THANH LÝ THIẾT BỊ', ticketCode, `${ticket.status} ${ticket.qty} ${ticket.deviceCode} (${ticket.deviceName}).`);
+            const logEntry = addAuditLog(action === 'fixed' ? 'HOÀN TẤT SỬA CHỮA' : 'THANH LÝ THIẾT BỊ', ticketCode, `${ticket.status} ${ticket.qty} ${ticket.deviceCode} (${ticket.deviceName}).`);
+            enqueueAtomicOp('RESOLVE_REPAIR', {
+                deltas: [{
+                    code: ticket.deviceCode,
+                    deltaDamaged: -qty,
+                    deltaInStock: action === 'fixed' ? qty : 0,
+                    deltaTotal: action === 'fixed' ? 0 : -qty,
+                    deltaOutShow: 0
+                }],
+                repairs: [{ ...ticket }],
+                log: logEntry
+            });
             saveStateToStorage();
             renderRepairTicketsList();
             showToast(`Đã cập nhật trạng thái phiếu ${ticketCode}: ${ticket.status}`, 'success');
@@ -2014,6 +2258,8 @@ function writeLogs_(ss, list) {
             const stamp = nowFormatted();
             const auditCode = `KK-${Date.now().toString().slice(-5)}`;
             let adjusted = 0;
+            const deltas = [];
+            const newAuditRecords = [];
 
             items.forEach(d => {
                 const sysQty = Number(d.inStock || 0);
@@ -2026,7 +2272,14 @@ function writeLogs_(ss, list) {
                     d.inStock = actual;
                     d.total = Math.max(0, Number(d.total || 0) + diff);
                     d.updatedAt = stamp;
-                    appState.auditRecords.unshift({
+                    deltas.push({
+                        code: d.code,
+                        deltaInStock: diff,
+                        deltaTotal: diff,
+                        deltaOutShow: 0,
+                        deltaDamaged: 0
+                    });
+                    const rec = {
                         id: auditCode,
                         date: todayIso(),
                         zone: currentAuditZone,
@@ -2040,11 +2293,21 @@ function writeLogs_(ss, list) {
                         status: 'Đã duyệt',
                         approver: currentUser.name,
                         updatedAt: stamp
-                    });
+                    };
+                    appState.auditRecords.unshift(rec);
+                    newAuditRecords.push(rec);
                 }
             });
 
-            addAuditLog('CHỐT KIỂM KÊ', auditCode, `Chốt kiểm kê ${currentAuditZone}: điều chỉnh ${adjusted} mã thiết bị lệch.`);
+            const logEntry = addAuditLog('CHỐT KIỂM KÊ', auditCode, `Chốt kiểm kê ${currentAuditZone}: điều chỉnh ${adjusted} mã thiết bị lệch.`);
+            if (adjusted > 0) {
+                enqueueAtomicOp('APPROVE_AUDIT', {
+                    deltas,
+                    auditRecords: newAuditRecords,
+                    log: logEntry
+                });
+            }
+            auditDraftCounts = {};
             saveStateToStorage();
             playFeedbackSound('success');
             showToast(`Đã chốt sổ kiểm kê ${currentAuditZone} (${adjusted} mã điều chỉnh)!`, 'success');
@@ -2195,7 +2458,8 @@ function writeLogs_(ss, list) {
                     dev.location = location;
                     dev.specs = specs;
                     dev.updatedAt = stamp;
-                    addAuditLog('CẬP NHẬT THIẾT BỊ', dev.code, `Sửa thông tin "${name}" (${location}).`);
+                    const logEntry = addAuditLog('CẬP NHẬT THIẾT BỊ', dev.code, `Sửa thông tin "${name}" (${location}).`);
+                    enqueueAtomicOp('UPSERT_DEVICE', { upsertDevice: { ...dev }, log: logEntry });
                 }
             } else {
                 if (appState.devices.some(d => d.code === sku)) {
@@ -2203,7 +2467,7 @@ function writeLogs_(ss, list) {
                     return;
                 }
                 const initQty = Math.max(0, parseInt(document.getElementById('devInitQty').value, 10) || 0);
-                appState.devices.push({
+                const newDev = {
                     code: sku,
                     qr: sku,
                     name,
@@ -2219,8 +2483,10 @@ function writeLogs_(ss, list) {
                     updatedAt: stamp,
                     minStock,
                     photo: ''
-                });
-                addAuditLog('THÊM THIẾT BỊ MỚI', sku, `Thêm mới "${name}" với số lượng ban đầu ${initQty} ${unit}.`);
+                };
+                appState.devices.push(newDev);
+                const logEntry = addAuditLog('THÊM THIẾT BỊ MỚI', sku, `Thêm mới "${name}" với số lượng ban đầu ${initQty} ${unit}.`);
+                enqueueAtomicOp('UPSERT_DEVICE', { upsertDevice: { ...newDev }, log: logEntry });
             }
 
             saveStateToStorage();
@@ -2245,7 +2511,7 @@ function writeLogs_(ss, list) {
         }
 
         // =========================================================================
-        // 11. ENGINE ĐỒNG BỘ 2 CHIỀU GOOGLE SHEETS
+        // 11. ENGINE ĐỒNG BỘ 2 CHIỀU ĐA NGƯỜI DÙNG CHỐNG GHI ĐÈ (ATOMIC DELTA + POLLING)
         // =========================================================================
         function queueSyncChange(action, target) {
             appState.pendingQueue.push({ action, target, time: nowFormatted() });
@@ -2258,26 +2524,376 @@ function writeLogs_(ss, list) {
             const text = document.getElementById('syncStatusText');
             const queueBadge = document.getElementById('syncQueueBadge');
             const lastBox = document.getElementById('lastSyncInfoBox');
+            const pendingCount = appState.pendingOps.length;
 
             if (dot && text) {
                 if (url) {
-                    dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
-                    text.className = 'text-emerald-300 truncate';
-                    text.textContent = appState.pendingQueue.length > 0
-                        ? `Sheets sẵn sàng (${appState.pendingQueue.length} thay đổi chờ đẩy)`
-                        : 'Đã kết nối Google Sheets';
+                    dot.className = syncInFlight
+                        ? 'w-2 h-2 rounded-full bg-sky-400 animate-ping shrink-0'
+                        : (pendingCount > 0 ? 'w-2 h-2 rounded-full bg-amber-400 shrink-0' : 'w-2 h-2 rounded-full bg-emerald-400 shrink-0');
+                    text.className = pendingCount > 0 ? 'text-amber-300 truncate' : 'text-emerald-300 truncate';
+                    text.textContent = syncInFlight
+                        ? 'Đang đồng bộ thời gian thực...'
+                        : (pendingCount > 0
+                            ? `Đang chờ đẩy ${pendingCount} biến động lên Sheets`
+                            : 'Đã đồng bộ đa người dùng (Tự động 15s)');
                 } else {
                     dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
                     text.className = 'text-amber-300 truncate';
                     text.textContent = 'Chế độ Offline (Chưa gắn URL GAS)';
                 }
             }
-            if (queueBadge) queueBadge.textContent = `Hàng đợi: ${appState.pendingQueue.length}`;
+            if (queueBadge) queueBadge.textContent = `Hàng đợi: ${pendingCount}`;
             if (lastBox) {
                 lastBox.innerHTML = `
                     <div><strong>Trạng thái:</strong> ${appState.lastSync}</div>
                     <div class="mt-0.5 text-slate-400 truncate"><strong>Endpoint:</strong> ${url || 'Chưa cấu hình'}</div>
                 `;
+            }
+        }
+
+        function startRealtimeSyncLoop() {
+            stopRealtimeSyncLoop();
+            // Đồng bộ ngay khi đăng nhập để lấy dữ liệu mới nhất từ các máy khác
+            syncMultiUserCycle({ silent: true });
+            // Tự động kéo & đẩy nền mỗi 15 giây khi đang mở app
+            realtimeSyncTimer = setInterval(() => {
+                if (currentUser && !document.hidden) {
+                    syncMultiUserCycle({ silent: true });
+                }
+            }, 15000);
+        }
+
+        function stopRealtimeSyncLoop() {
+            if (realtimeSyncTimer) {
+                clearInterval(realtimeSyncTimer);
+                realtimeSyncTimer = null;
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && currentUser) {
+                syncMultiUserCycle({ silent: true });
+            }
+        });
+
+        async function syncMultiUserCycle({ silent = true } = {}) {
+            if (syncInFlight) return;
+            if (appState.pendingOps.length > 0) {
+                await flushPendingOps({ silent });
+            } else {
+                await saveAndPullFromSheets({ silent });
+            }
+        }
+
+        function rerenderActiveTabUI() {
+            if (!currentUser) return;
+            if (activeTabName === 'dashboard') renderDashboard();
+            else if (activeTabName === 'export') {
+                renderExportDevicePicker();
+                renderExportCart();
+            } else if (activeTabName === 'import') {
+                renderImportShowSelect();
+                renderRepairTicketsList();
+            } else if (activeTabName === 'audit') {
+                renderAuditList();
+            } else if (activeTabName === 'catalog') {
+                renderCatalogList();
+                renderAuditLogs();
+            }
+            updateSyncHeaderUI();
+            lucide.createIcons();
+        }
+
+        function parseGasResponsePayload(rawText) {
+            let rawData;
+            try {
+                rawData = JSON.parse(rawText);
+            } catch (_) {
+                if (rawText && rawText.trim().startsWith('<')) {
+                    throw new Error('Apps Script trả về trang HTML. Hãy kiểm tra quyền truy cập "Anyone" (Bất kỳ ai) khi deploy Web App.');
+                }
+                throw new Error('Dữ liệu từ GAS không đúng định dạng JSON.');
+            }
+            if (!rawData || typeof rawData !== 'object') {
+                throw new Error('Phản hồi không hợp lệ từ GAS');
+            }
+            if ((rawData.ok === false || rawData.success === false || rawData.status === 'error') && (rawData.error || rawData.message)) {
+                throw new Error(String(rawData.error || rawData.message));
+            }
+            return (!Array.isArray(rawData) && rawData.data && typeof rawData.data === 'object' && !Array.isArray(rawData.data))
+                ? rawData.data
+                : rawData;
+        }
+
+        function applyServerSnapshot(payload) {
+            const rawDevices = Array.isArray(payload)
+                ? payload
+                : (payload.devices || payload.thietBi || payload['Thiết bị'] || payload.items || []);
+
+            const rawStaff = Array.isArray(payload)
+                ? []
+                : (payload.staff || payload.nhanSu || payload['Nhân sự'] || payload.users || []);
+
+            const rawShows = Array.isArray(payload)
+                ? []
+                : (payload.shows || payload['Phiếu Show'] || []);
+
+            const rawTx = Array.isArray(payload)
+                ? []
+                : (payload.txDetails || payload['Chi tiết xuất nhập'] || []);
+
+            const rawRepairs = Array.isArray(payload)
+                ? []
+                : (payload.repairs || payload['Báo hỏng & Sửa chữa'] || []);
+
+            const rawAudit = Array.isArray(payload)
+                ? []
+                : (payload.audit || payload['Kiểm kê'] || []);
+
+            const rawLogs = Array.isArray(payload)
+                ? []
+                : (payload.logs || payload['Nhật ký biến động'] || []);
+
+            if (Array.isArray(rawDevices) && rawDevices.length > 0) {
+                const serverDevices = rawDevices.map(row => ({
+                    code: String(row['Mã thiết bị'] || row.code || '').trim(),
+                    qr: String(row['Mã QR'] || row.qr || row['Mã thiết bị'] || row.code || '').trim(),
+                    name: String(row['Tên thiết bị'] || row.name || '').trim(),
+                    category: String(row['Phân loại'] || row.category || '').trim(),
+                    specs: String(row['Thông số'] || row.specs || '').trim(),
+                    unit: String(row['Đơn vị tính'] || row.unit || 'Cái').trim(),
+                    total: Number(row['Tổng số lượng'] ?? row.total ?? 0),
+                    outShow: Number(row['Đang đi show'] ?? row.outShow ?? 0),
+                    damaged: Number(row['Đang hỏng'] ?? row.damaged ?? 0),
+                    inStock: Number(row['Còn tại kho'] ?? row.inStock ?? 0),
+                    location: normalizeWarehouseZone(row['Vị trí kho'] || row.location),
+                    isActive: (row['Đang sử dụng'] ?? row.isActive) !== false,
+                    updatedAt: String(row['Cập nhật lúc'] || row.updatedAt || ''),
+                    minStock: Number(row['Định mức tối thiểu'] ?? row.minStock ?? 2),
+                    photo: String(row['Ảnh thiết bị'] || row.photo || '')
+                })).filter(d => d.code);
+
+                // Cộng gộp các biến động cục bộ chưa kịp xác nhận lên trên dữ liệu mới nhất từ server
+                if (appState.pendingOps.length > 0) {
+                    appState.pendingOps.forEach(op => {
+                        const p = op.payload || {};
+                        if (Array.isArray(p.deltas)) {
+                            p.deltas.forEach(delta => {
+                                const dev = serverDevices.find(x => x.code === delta.code);
+                                if (dev) {
+                                    dev.total = Math.max(0, dev.total + Number(delta.deltaTotal || 0));
+                                    dev.outShow = Math.max(0, dev.outShow + Number(delta.deltaOutShow || 0));
+                                    dev.damaged = Math.max(0, dev.damaged + Number(delta.deltaDamaged || 0));
+                                    dev.inStock = Math.max(0, dev.inStock + Number(delta.deltaInStock || 0));
+                                }
+                            });
+                        }
+                        if (p.upsertDevice) {
+                            const idx = serverDevices.findIndex(x => x.code === p.upsertDevice.code);
+                            if (idx >= 0) serverDevices[idx] = { ...serverDevices[idx], ...p.upsertDevice };
+                            else serverDevices.push({ ...p.upsertDevice });
+                        }
+                    });
+                }
+                appState.devices = serverDevices;
+            }
+
+            if (Array.isArray(rawStaff) && rawStaff.length > 0) {
+                const syncedStaff = rawStaff.map(r => ({
+                    id: String(r['ID'] || r.id || '').trim(),
+                    staffCode: String(r['Mã nhân sự'] || r.staffCode || '').trim(),
+                    name: String(r['Họ và tên'] || r.name || '').trim(),
+                    role: String(r['Chức vụ / Vai trò'] || r.role || 'Nhân viên').trim(),
+                    phone: String(r['Số điện thoại'] || r.phone || ''),
+                    status: String(r['Trạng thái'] || r.status || 'Đang làm việc'),
+                    note: String(r['Ghi chú'] || r.note || ''),
+                    pin: String(r['Mã PIN'] || r.pin || '').trim(),
+                    updatedAt: String(r['Cập nhật lúc'] || r.updatedAt || '')
+                })).filter(s => s.id && s.pin);
+                if (syncedStaff.length > 0) appState.staff = syncedStaff;
+            }
+
+            if (Array.isArray(rawShows) && rawShows.length > 0) {
+                const mappedShows = rawShows.map(r => {
+                    let parsedItems = [];
+                    const rawItems = r['Danh sách thiết bị'] ?? r.items;
+                    if (Array.isArray(rawItems)) parsedItems = rawItems;
+                    else if (typeof rawItems === 'string' && rawItems.trim()) {
+                        try { parsedItems = JSON.parse(rawItems); } catch (_) {}
+                    }
+                    return {
+                        id: String(r['ID'] || r.id || '').trim(),
+                        code: String(r['Mã phiếu'] || r.code || '').trim(),
+                        name: String(r['Tên show / Sự kiện'] || r['Tên show'] || r.name || '').trim(),
+                        client: String(r['Khách hàng'] || r.client || '').trim(),
+                        outDate: String(r['Ngày xuất'] || r.outDate || '').trim(),
+                        returnDate: String(r['Ngày trả dự kiến'] || r.returnDate || '').trim(),
+                        actualReturnDate: String(r['Ngày trả thực tế'] || r.actualReturnDate || '').trim(),
+                        status: String(r['Trạng thái'] || r.status || 'Đang đi show').trim(),
+                        manager: String(r['Người phụ trách'] || r.manager || '').trim(),
+                        items: parsedItems,
+                        note: String(r['Ghi chú'] || r.note || '').trim(),
+                        updatedAt: String(r['Cập nhật lúc'] || r.updatedAt || '').trim(),
+                        deliverer: String(r['Người giao'] || r.deliverer || '').trim(),
+                        receiver: String(r['Người nhận'] || r.receiver || '').trim(),
+                        photo: String(r['Ảnh xuất'] || r.photo || '').trim()
+                    };
+                }).filter(s => s.code);
+                if (mappedShows.length > 0) {
+                    // Giữ các phiếu cục bộ đang chờ đẩy lên
+                    appState.pendingOps.forEach(op => {
+                        if (op.payload && op.payload.show) {
+                            const localShow = op.payload.show;
+                            const idx = mappedShows.findIndex(x => x.code === localShow.code);
+                            if (idx >= 0) mappedShows[idx] = localShow;
+                            else mappedShows.unshift(localShow);
+                        }
+                    });
+                    appState.showTickets = mappedShows;
+                }
+            }
+
+            if (Array.isArray(rawTx) && rawTx.length > 0) {
+                const mappedTx = rawTx.map(r => ({
+                    lineId: String(r['Mã dòng'] || r.lineId || '').trim(),
+                    showCode: String(r['Mã phiếu'] || r.showCode || '').trim(),
+                    deviceCode: String(r['Mã thiết bị'] || r.deviceCode || '').trim(),
+                    qtyOut: Number(r['SL xuất'] ?? r.qtyOut ?? 0),
+                    qtyGood: Number(r['SL về tốt'] ?? r.qtyGood ?? 0),
+                    qtyDamaged: Number(r['SL về hỏng'] ?? r.qtyDamaged ?? 0),
+                    qtyMissing: Number(r['SL thiếu'] ?? r.qtyMissing ?? 0),
+                    photo: String(r['Ảnh đối soát'] || r.photo || '').trim()
+                })).filter(t => t.lineId);
+                if (mappedTx.length > 0) appState.txDetails = mappedTx;
+            }
+
+            if (Array.isArray(rawRepairs) && rawRepairs.length > 0) {
+                const mappedRep = rawRepairs.map(r => ({
+                    id: String(r['ID'] || r.id || '').trim(),
+                    ticketCode: String(r['Mã phiếu lỗi'] || r.ticketCode || '').trim(),
+                    deviceId: String(r['ID thiết bị'] || r.deviceId || r.deviceCode || '').trim(),
+                    deviceCode: String(r['Mã thiết bị'] || r.deviceCode || '').trim(),
+                    deviceName: String(r['Tên thiết bị'] || r.deviceName || '').trim(),
+                    qty: Number(r['Số lượng'] ?? r.qty ?? 0),
+                    issue: String(r['Tình trạng lỗi'] || r.issue || '').trim(),
+                    severity: String(r['Mức độ'] || r.severity || 'Trung bình').trim(),
+                    status: String(r['Trạng thái'] || r.status || 'Chờ sửa chữa').trim(),
+                    cost: Number(r['Chi phí sửa'] ?? r.cost ?? 0),
+                    handler: String(r['Người xử lý'] || r.handler || '').trim(),
+                    reportedDate: String(r['Ngày báo'] || r.reportedDate || '').trim(),
+                    doneDate: String(r['Ngày hoàn tất'] || r.doneDate || '').trim(),
+                    note: String(r['Ghi chú'] || r.note || '').trim(),
+                    updatedAt: String(r['Cập nhật lúc'] || r.updatedAt || '').trim()
+                })).filter(r => r.ticketCode);
+                if (mappedRep.length > 0) appState.repairTickets = mappedRep;
+            }
+
+            if (Array.isArray(rawAudit) && rawAudit.length > 0) {
+                const mappedAudit = rawAudit.map(r => ({
+                    id: String(r['Mã kiểm kê'] || r.id || '').trim(),
+                    date: String(r['Ngày kiểm kê'] || r.date || '').trim(),
+                    zone: normalizeWarehouseZone(r['Khu vực'] || r.zone),
+                    counter: String(r['Người đếm'] || r.counter || '').trim(),
+                    deviceCode: String(r['Mã thiết bị'] || r.deviceCode || '').trim(),
+                    deviceName: String(r['Tên thiết bị'] || r.deviceName || '').trim(),
+                    sysQty: Number(r['Tồn sổ'] ?? r.sysQty ?? 0),
+                    actualQty: Number(r['Thực tế'] ?? r.actualQty ?? 0),
+                    diff: Number(r['Chênh lệch'] ?? r.diff ?? 0),
+                    note: String(r['Ghi chú'] || r.note || '').trim(),
+                    status: String(r['Trạng thái'] || r.status || 'Đã duyệt').trim(),
+                    approver: String(r['Người duyệt'] || r.approver || '').trim(),
+                    updatedAt: String(r['Cập nhật lúc'] || r.updatedAt || '').trim()
+                })).filter(a => a.id);
+                if (mappedAudit.length > 0) appState.auditRecords = mappedAudit;
+            }
+
+            if (Array.isArray(rawLogs) && rawLogs.length > 0) {
+                const mappedLogs = rawLogs.map(r => ({
+                    time: String(r['Thời gian'] || r.time || '').trim(),
+                    user: String(r['Nhân sự'] || r.user || '').trim(),
+                    role: String(r['Vai trò'] || r.role || '').trim(),
+                    action: String(r['Hành động'] || r.action || '').trim(),
+                    target: String(r['Đối tượng'] || r.target || '').trim(),
+                    detail: String(r['Chi tiết'] || r.detail || '').trim()
+                })).filter(l => l.time && l.action);
+                if (mappedLogs.length > 0) appState.auditLogs = mappedLogs;
+            }
+        }
+
+        async function flushPendingOps({ silent = false } = {}) {
+            const url = (document.getElementById('gasUrlInput')?.value || appState.gasUrl || DEFAULT_GAS_URL).trim();
+            if (!url || appState.pendingOps.length === 0 || syncInFlight) return;
+
+            syncInFlight = true;
+            updateSyncHeaderUI();
+            const icon = document.getElementById('syncIcon');
+            if (icon && !silent) icon.classList.add('animate-spin');
+
+            const batchOps = [...appState.pendingOps];
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    redirect: 'follow',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'applyOps',
+                        ops: batchOps
+                    })
+                });
+                const rawText = await res.text();
+                const payload = parseGasResponsePayload(rawText);
+
+                if (payload.mode === 'atomic' && Array.isArray(payload.ackOpIds)) {
+                    const ackSet = new Set(payload.ackOpIds);
+                    appState.pendingOps = appState.pendingOps.filter(o => !ackSet.has(o.opId));
+                    appState.pendingQueue = [];
+                    applyServerSnapshot(payload);
+                    appState.lastSync = `Đồng bộ cộng dồn thành công lúc ${nowFormatted()}`;
+                    saveStateToStorage();
+                    populateWarehouseDropdowns();
+                    rerenderActiveTabUI();
+                    if (!silent) {
+                        playFeedbackSound('success');
+                        showToast('Đã đồng bộ biến động lên Google Sheets (Chống ghi đè)!', 'success');
+                    }
+                } else {
+                    // Tương thích ngược nếu Apps Script trên Sheets chưa cập nhật Code.gs mới:
+                    // Kéo dữ liệu mới nhất -> cộng gộp biến động cục bộ -> đẩy bản hợp nhất
+                    const getRes = await fetch(url, { method: 'GET', redirect: 'follow' });
+                    const latestPayload = parseGasResponsePayload(await getRes.text());
+                    applyServerSnapshot(latestPayload);
+                    appState.pendingOps = [];
+                    appState.pendingQueue = [];
+                    await fetch(url, {
+                        method: 'POST',
+                        redirect: 'follow',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            action: 'syncAll',
+                            devices: appState.devices,
+                            shows: appState.showTickets,
+                            txDetails: appState.txDetails,
+                            repairs: appState.repairTickets,
+                            audit: appState.auditRecords,
+                            logs: appState.auditLogs
+                        })
+                    });
+                    appState.lastSync = `Đã hợp nhất & đồng bộ lúc ${nowFormatted()}`;
+                    saveStateToStorage();
+                    rerenderActiveTabUI();
+                    if (!silent) {
+                        playFeedbackSound('success');
+                        showToast('Đã hợp nhất và đồng bộ dữ liệu lên Google Sheets!', 'success');
+                    }
+                }
+            } catch (err) {
+                console.warn('Tạm hoãn đồng bộ tự động (sẽ thử lại):', err);
+                appState.lastSync = `Chờ mạng ổn định (${appState.pendingOps.length} biến động đã lưu cục bộ)`;
+            } finally {
+                syncInFlight = false;
+                if (icon) icon.classList.remove('animate-spin');
+                updateSyncHeaderUI();
             }
         }
 
@@ -2289,107 +2905,52 @@ function writeLogs_(ss, list) {
                 return;
             }
             appState.gasUrl = url;
-            if (appState.pendingQueue.length > 0) {
-                await pushFullToSheets();
+            if (appState.pendingOps.length > 0) {
+                await flushPendingOps({ silent: false });
             } else {
-                await saveAndPullFromSheets();
+                await saveAndPullFromSheets({ silent: false });
             }
         }
 
-        async function saveAndPullFromSheets() {
+        async function saveAndPullFromSheets({ silent = false } = {}) {
             const url = (document.getElementById('gasUrlInput')?.value || appState.gasUrl || DEFAULT_GAS_URL).trim();
             if (!url) {
-                showToast('Vui lòng dán URL Google Apps Script Web App!', 'error');
+                if (!silent) showToast('Vui lòng dán URL Google Apps Script Web App!', 'error');
                 return;
             }
+            if (syncInFlight) return;
+            syncInFlight = true;
             appState.gasUrl = url;
             saveStateToStorage();
+            updateSyncHeaderUI();
+
             const icon = document.getElementById('syncIcon');
-            if (icon) icon.classList.add('animate-spin');
+            if (icon && !silent) icon.classList.add('animate-spin');
 
             try {
                 const res = await fetch(url, { method: 'GET', redirect: 'follow' });
                 const rawText = await res.text();
-                let rawData;
-                try {
-                    rawData = JSON.parse(rawText);
-                } catch (parseErr) {
-                    if (rawText && rawText.trim().startsWith('<')) {
-                        throw new Error('Apps Script trả về trang HTML. Hãy kiểm tra quyền truy cập "Anyone" (Bất kỳ ai) khi deploy Web App.');
-                    }
-                    throw new Error('Dữ liệu từ GAS không đúng định dạng JSON.');
-                }
+                const payload = parseGasResponsePayload(rawText);
 
-                if (!rawData || typeof rawData !== 'object') {
-                    throw new Error('Phản hồi không hợp lệ từ GAS');
-                }
-                if ((rawData.ok === false || rawData.success === false || rawData.status === 'error') && (rawData.error || rawData.message)) {
-                    throw new Error(String(rawData.error || rawData.message));
-                }
-
-                // Hỗ trợ linh hoạt nhiều cấu trúc JSON từ GAS: { ok: true, ... }, { status: 'success', data: {...} }, hoặc trả về trực tiếp
-                const payload = (!Array.isArray(rawData) && rawData.data && typeof rawData.data === 'object' && !Array.isArray(rawData.data))
-                    ? rawData.data
-                    : rawData;
-
-                const rawDevices = Array.isArray(payload)
-                    ? payload
-                    : (payload.devices || payload.thietBi || payload['Thiết bị'] || payload.items || []);
-
-                const rawStaff = Array.isArray(payload)
-                    ? []
-                    : (payload.staff || payload.nhanSu || payload['Nhân sự'] || payload.users || []);
-
-                if (Array.isArray(rawDevices) && rawDevices.length > 0) {
-                    appState.devices = rawDevices.map(row => ({
-                        code: String(row['Mã thiết bị'] || row.code || '').trim(),
-                        qr: String(row['Mã QR'] || row.qr || row['Mã thiết bị'] || row.code || '').trim(),
-                        name: String(row['Tên thiết bị'] || row.name || '').trim(),
-                        category: String(row['Phân loại'] || row.category || '').trim(),
-                        specs: String(row['Thông số'] || row.specs || '').trim(),
-                        unit: String(row['Đơn vị tính'] || row.unit || 'Cái').trim(),
-                        total: Number(row['Tổng số lượng'] ?? row.total ?? 0),
-                        outShow: Number(row['Đang đi show'] ?? row.outShow ?? 0),
-                        damaged: Number(row['Đang hỏng'] ?? row.damaged ?? 0),
-                        inStock: Number(row['Còn tại kho'] ?? row.inStock ?? 0),
-                        location: normalizeWarehouseZone(row['Vị trí kho'] || row.location),
-                        isActive: (row['Đang sử dụng'] ?? row.isActive) !== false,
-                        updatedAt: String(row['Cập nhật lúc'] || row.updatedAt || ''),
-                        minStock: Number(row['Định mức tối thiểu'] ?? row.minStock ?? 2),
-                        photo: String(row['Ảnh thiết bị'] || row.photo || '')
-                    })).filter(d => d.code);
-                }
-
-                if (Array.isArray(rawStaff) && rawStaff.length > 0) {
-                    const syncedStaff = rawStaff.map(r => ({
-                        id: String(r['ID'] || r.id || '').trim(),
-                        staffCode: String(r['Mã nhân sự'] || r.staffCode || '').trim(),
-                        name: String(r['Họ và tên'] || r.name || '').trim(),
-                        role: String(r['Chức vụ / Vai trò'] || r.role || 'Nhân viên').trim(),
-                        phone: String(r['Số điện thoại'] || r.phone || ''),
-                        status: String(r['Trạng thái'] || r.status || 'Đang làm việc'),
-                        note: String(r['Ghi chú'] || r.note || ''),
-                        pin: String(r['Mã PIN'] || r.pin || '').trim(),
-                        updatedAt: String(r['Cập nhật lúc'] || r.updatedAt || '')
-                    })).filter(s => s.id && s.pin);
-                    if (syncedStaff.length > 0) appState.staff = syncedStaff;
-                }
-
-                appState.lastSync = `Kéo dữ liệu thành công lúc ${nowFormatted()}`;
+                applyServerSnapshot(payload);
+                appState.lastSync = `Đồng bộ đa người dùng lúc ${nowFormatted()}`;
                 saveStateToStorage();
                 populateWarehouseDropdowns();
-                renderDashboard();
-                renderCatalogList();
-                updateSyncHeaderUI();
-                playFeedbackSound('success');
-                showToast('Đã đồng bộ dữ liệu từ Google Sheets!', 'success');
+                rerenderActiveTabUI();
+                if (!silent) {
+                    playFeedbackSound('success');
+                    showToast('Đã cập nhật dữ liệu mới nhất từ Google Sheets!', 'success');
+                }
             } catch (err) {
                 console.error(err);
-                appState.lastSync = `Lỗi kéo Sheets (${nowFormatted()}) - Dùng dữ liệu Local`;
-                updateSyncHeaderUI();
-                showToast(err.message || 'Không thể đọc từ GAS URL. Kiểm tra quyền truy cập "Anyone" khi deploy!', 'error');
+                if (!silent) {
+                    appState.lastSync = `Lỗi kéo Sheets (${nowFormatted()}) - Dùng dữ liệu Local`;
+                    showToast(err.message || 'Không thể đọc từ GAS URL. Kiểm tra quyền truy cập "Anyone" khi deploy!', 'error');
+                }
             } finally {
+                syncInFlight = false;
                 if (icon) icon.classList.remove('animate-spin');
+                updateSyncHeaderUI();
             }
         }
 
@@ -2399,14 +2960,24 @@ function writeLogs_(ss, list) {
                 showToast('Vui lòng dán URL Google Apps Script Web App!', 'error');
                 return;
             }
+            if (syncInFlight) return;
             appState.gasUrl = url;
+
+            // Nếu đang có biến động cục bộ, ưu tiên đẩy cộng dồn an toàn trước
+            if (appState.pendingOps.length > 0) {
+                await flushPendingOps({ silent: false });
+                return;
+            }
+
+            syncInFlight = true;
+            updateSyncHeaderUI();
             const icon = document.getElementById('syncIcon');
             if (icon) icon.classList.add('animate-spin');
 
             try {
-                await fetch(url, {
+                const res = await fetch(url, {
                     method: 'POST',
-                    mode: 'no-cors',
+                    redirect: 'follow',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({
                         action: 'syncAll',
@@ -2418,17 +2989,21 @@ function writeLogs_(ss, list) {
                         logs: appState.auditLogs
                     })
                 });
+                const payload = parseGasResponsePayload(await res.text());
+                applyServerSnapshot(payload);
                 appState.pendingQueue = [];
-                appState.lastSync = `Đã đẩy lên Google Sheets lúc ${nowFormatted()}`;
+                appState.lastSync = `Đã đẩy toàn bộ lên Google Sheets lúc ${nowFormatted()}`;
                 saveStateToStorage();
-                updateSyncHeaderUI();
+                rerenderActiveTabUI();
                 playFeedbackSound('success');
                 showToast('Đã đẩy toàn bộ dữ liệu lên Google Sheets!', 'success');
             } catch (err) {
                 console.error(err);
                 showToast('Lỗi kết nối mạng khi đẩy dữ liệu lên Google Sheets!', 'error');
             } finally {
+                syncInFlight = false;
                 if (icon) icon.classList.remove('animate-spin');
+                updateSyncHeaderUI();
             }
         }
 
