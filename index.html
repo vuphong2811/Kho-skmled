@@ -86,8 +86,8 @@
                     <div class="absolute -inset-2 rounded-3xl bg-sky-500/15 blur-xl pointer-events-none"></div>
                     <img data-skm-logo alt="SKM LED" class="h-11 w-auto relative">
                 </div>
-                <p class="text-[11px] font-bold tracking-[0.2em] uppercase text-slate-400">CHÀO MỪNG NHỮNG NGƯỜI AE SKMLED</p>
-                <p class="text-[9px] text-slate-600 mt-0.5">Bản cập nhật 10/12/2026 • v10</p>
+                <p class="text-[11px] font-bold tracking-[0.2em] uppercase text-slate-400">CHÀO MỪNG AE SKMLED</p>
+                <p class="text-[9px] text-slate-600 mt-0.5">Bản cập nhật 10/12/2026 • v11</p>
             </div>
 
             <!-- Chọn tài khoản nhân sự & Bàn phím PIN -->
@@ -329,8 +329,6 @@
                         </button>
                     </div>
 
-                    <div id="recentVouchersBox"></div>
-
                     <!-- Bộ Chọn Thiết Bị Từ Kho -->
                     <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3 space-y-2.5">
                         <div class="flex items-center gap-1.5">
@@ -343,6 +341,8 @@
                         <select id="exportZoneFilter" onchange="renderExportDevicePicker()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200"></select>
                         <div id="exportDevicePickerList" class="space-y-2 max-h-80 overflow-y-auto pr-0.5"></div>
                     </div>
+
+                    <div id="recentVouchersBox"></div>
                 </section>
 
                 <!-- TAB 3: NHẬP TRẢ SHOW & BÁO HỎNG -->
@@ -358,6 +358,9 @@
                             <label class="text-slate-400 font-bold block">Chọn phiếu show cần thu hồi về kho</label>
                             <select id="importShowSelect" onchange="renderImportShowItems()" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold"></select>
                             <div id="importShowMeta" class="text-[11px] text-slate-300 bg-slate-900/90 p-2.5 rounded-xl border border-slate-800"></div>
+                            <button type="button" id="importDetailsToggle" onclick="toggleImportDetails()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[11px] font-bold flex items-center justify-center gap-1.5">
+                                <i data-lucide="chevron-up" class="w-3.5 h-3.5"></i><span>Thu gọn chi tiết thiết bị</span>
+                            </button>
                         </div>
 
                         <div id="importItemsContainer" class="space-y-2.5"></div>
@@ -693,6 +696,17 @@
             </div>
         </div>
 
+        <!-- MODAL: SỬA PHIẾU XUẤT KHO -->
+        <div id="editVoucherModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4 no-print">
+            <div class="w-full max-w-sm max-h-[92vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl text-xs">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <h3 id="editVoucherTitle" class="font-bold text-sm text-amber-400">Sửa phiếu xuất kho</h3>
+                    <button type="button" onclick="closeEditVoucher()" class="p-1 rounded-lg bg-slate-800 text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+                <div id="editVoucherBody" class="space-y-2.5"></div>
+            </div>
+        </div>
+
         <!-- MODAL: TÀI KHOẢN / ĐỔI MẬT KHẨU / QUẢN LÝ NHÂN SỰ -->
         <div id="accountModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4 no-print">
             <div class="w-full max-w-sm max-h-[92vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl text-xs">
@@ -754,7 +768,9 @@ const OP_ALLOWED_ = {
   DISPOSE_DEVICE: ['manager'],
   AUDIT_SUBMIT: ['manager', 'keeper'],
   AUDIT_REVIEW: ['manager'],
-  UPSERT_DEVICE: ['manager', 'keeper']
+  UPSERT_DEVICE: ['manager', 'keeper'],
+  EDIT_SHOW: ['manager', 'keeper'],
+  DELETE_SHOW: ['manager']
 };
 
 function opAllowed_(role, op) {
@@ -1050,6 +1066,11 @@ function applySingleAtomicOp_(ss, op) {
   if (p.upsertDevice) {
     upsertDeviceRow_(ss, p.upsertDevice);
   }
+  // 2b. Xóa phiếu show (phiếu trùng) cùng các dòng chi tiết
+  if (p.deleteShow) {
+    deleteRowsWhere_(ss, SHEET_NAMES.SHOWS, 1, p.deleteShow);
+    deleteRowsWhere_(ss, SHEET_NAMES.TX_DETAILS, 1, p.deleteShow);
+  }
   // 3. Thêm/cập nhật Phiếu Show
   if (p.show) {
     upsertByKey_(ss, SHEET_NAMES.SHOWS, 1, p.show.code, [
@@ -1136,6 +1157,15 @@ function upsertDeviceRow_(ss, d) {
     d.location, d.active !== false, d.updatedAt || '', Number(d.minStock || 2), d.photo || ''
   ];
   upsertByKey_(ss, SHEET_NAMES.DEVICES, 0, d.code, rowData);
+}
+
+function deleteRowsWhere_(ss, sheetName, keyColIndex, keyValue) {
+  const sh = ss.getSheetByName(sheetName);
+  if (!sh || sh.getLastRow() < 2) return;
+  const keys = sh.getRange(2, keyColIndex + 1, sh.getLastRow() - 1, 1).getValues();
+  for (let i = keys.length - 1; i >= 0; i--) {
+    if (String(keys[i][0]).trim() === String(keyValue).trim()) sh.deleteRow(i + 2);
+  }
 }
 
 function upsertByKey_(ss, sheetName, keyColIndex, keyValue, rowValues) {
@@ -1381,6 +1411,7 @@ function writeLogs_(ss, list) {
         let exportVoucherPhoto = '';
         let returnItemPhotos = {};
         let importSubmitting = false;
+        let importDetailsCollapsed = false;
         let auditDraftCounts = {};
         let currentAuditZone = DEFAULT_KHO_LOCATIONS[0];
         let qrScannerContext = 'global';
@@ -1431,6 +1462,7 @@ function writeLogs_(ss, list) {
                 appState.devices = buildDefaultDevices();
             }
             migrateWarehouseZones();
+            syncDeviceNamesAcrossRecords();
             appState.staff.forEach(st => { st.pin = ''; });
             if (!Array.isArray(appState.auditLogs) || appState.auditLogs.length === 0) {
                 appState.auditLogs = [
@@ -1445,6 +1477,23 @@ function writeLogs_(ss, list) {
                 ];
             }
             saveStateToStorage();
+        }
+
+        function syncDeviceNamesAcrossRecords() {
+            const byCode = {};
+            (appState.devices || []).forEach(d => { byCode[d.code] = d; });
+            (appState.showTickets || []).forEach(show => {
+                (show.items || []).forEach(item => {
+                    const dev = byCode[item.code];
+                    if (!dev) return;
+                    item.name = dev.name;
+                    item.unit = dev.unit;
+                });
+            });
+            (appState.repairTickets || []).forEach(ticket => {
+                const dev = byCode[ticket.deviceCode];
+                if (dev) ticket.deviceName = dev.name;
+            });
         }
 
         function saveStateToStorage() {
@@ -1577,7 +1626,9 @@ function writeLogs_(ss, list) {
             auditSubmit: ['manager', 'keeper'],
             auditReview: ['manager'],
             deviceEdit: ['manager', 'keeper'],
-            sheetsSync: ['manager']
+            sheetsSync: ['manager'],
+            editVoucher: ['manager', 'keeper'],
+            deleteVoucher: ['manager']
         };
 
         function can(key) {
@@ -1714,7 +1765,7 @@ function writeLogs_(ss, list) {
             const inp = document.getElementById('pinTextInput');
             if (inp && inp.value !== currentPinInput) inp.value = currentPinInput;
             dotsEl.innerHTML = currentPinInput.length === 0
-                ? '<span class="text-[11px] text-slate-500">Chạm để nhập mật khẩu </span>'
+                ? '<span class="text-[11px] text-slate-500">Chạm để nhập mật khẩu</span>'
                 : `<span class="font-mono font-extrabold text-2xl tracking-[0.25em] text-sky-300 leading-none">${'*'.repeat(currentPinInput.length)}</span>`;
         }
 
@@ -2173,6 +2224,221 @@ function writeLogs_(ss, list) {
             return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v || '');
         }
 
+        let editVoucherDraft = null;
+
+        function showSettledQty(show, item) {
+            const tx = appState.txDetails.find(t => t.showCode === show.code && t.deviceCode === item.code);
+            const ret = tx ? (Number(tx.qtyGood || 0) + Number(tx.qtyDamaged || 0)) : Number(item.returnedQty || 0);
+            return ret + Number(item.transferredQty || 0) + Number(item.lostQty || 0);
+        }
+
+        function evMax(it) {
+            const dev = appState.devices.find(d => d.code === it.code);
+            return it.orig + Number(dev ? dev.inStock || 0 : 0);
+        }
+
+        function openEditVoucher(code) {
+            if (!can('editVoucher')) return denyToast('Chỉ Quản lý hoặc Thủ kho mới được sửa phiếu xuất kho!');
+            const show = appState.showTickets.find(s => s.code === code);
+            if (!show) return;
+            if (!['Đang đi show', 'Trả thiếu / Còn nợ đồ'].includes(show.status)) return denyToast('Phiếu đã trả đủ hoặc đã đóng, không thể sửa.');
+            editVoucherDraft = {
+                code,
+                items: (show.items || []).map(it => ({ code: it.code, name: it.name, unit: it.unit, qty: Number(it.qty || 0), orig: Number(it.qty || 0), min: showSettledQty(show, it) }))
+            };
+            const isoOnly = v => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : '');
+            const staffOpts = cur => {
+                const names = appState.staff.map(st => st.name);
+                const extra = cur && !names.includes(cur) ? `<option value="${cur}" selected>${cur}</option>` : '';
+                return extra + appState.staff.map(st => `<option value="${st.name}" ${st.name === cur ? 'selected' : ''}>${st.name} (${st.role})</option>`).join('');
+            };
+            const inp = 'w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white';
+            document.getElementById('editVoucherTitle').textContent = `Sửa phiếu ${show.code}`;
+            document.getElementById('editVoucherBody').innerHTML = `
+                <div><label class="text-slate-400 block mb-1">Tên show / Sự kiện *</label><input type="text" id="evName" value="${String(show.name || '').replace(/"/g, '&quot;')}" class="${inp}"></div>
+                <div><label class="text-slate-400 block mb-1">Khách hàng / Đối tác *</label><input type="text" id="evClient" value="${String(show.client || '').replace(/"/g, '&quot;')}" class="${inp}"></div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div><label class="text-slate-400 block mb-1">Người nhận đi show</label><select id="evReceiver" class="${inp}">${staffOpts(show.receiver)}</select></div>
+                    <div><label class="text-slate-400 block mb-1">Thủ kho giao</label><select id="evDeliverer" class="${inp}">${staffOpts(show.deliverer)}</select></div>
+                    <div><label class="text-slate-400 block mb-1">Ngày xuất kho</label><input type="date" id="evOut" value="${isoOnly(show.outDate)}" class="${inp}"></div>
+                    <div><label class="text-slate-400 block mb-1">Ngày trả dự kiến</label><input type="date" id="evReturn" value="${isoOnly(show.returnDate)}" class="${inp}"></div>
+                </div>
+                <div><label class="text-slate-400 block mb-1">Ghi chú xuất</label><input type="text" id="evNote" value="${String(show.note || '').replace(/"/g, '&quot;')}" class="${inp}"></div>
+                <div class="font-bold text-slate-200 pt-1">Thiết bị trong phiếu</div>
+                <div id="evItems" class="space-y-1.5"></div>
+                <div class="p-2 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+                    <div class="font-bold text-slate-300">Thêm thiết bị</div>
+                    <select id="evAddDev" class="${inp}">${appState.devices.filter(d => Number(d.inStock || 0) > 0).map(d => `<option value="${d.code}">${d.code} - ${d.name} (Sẵn sàng: ${d.inStock})</option>`).join('')}</select>
+                    <div class="flex gap-1.5">
+                        <input type="number" id="evAddQty" min="1" value="1" class="w-20 px-2 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-center">
+                        <button type="button" onclick="evAddDevice()" class="flex-1 py-2 rounded-xl bg-slate-800 border border-sky-500/40 text-sky-300 font-bold">+ Thêm vào phiếu</button>
+                    </div>
+                </div>
+                <button type="button" onclick="saveEditVoucher()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">LƯU THAY ĐỔI PHIẾU</button>`;
+            renderEditVoucherItems();
+            document.getElementById('editVoucherModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeEditVoucher() {
+            document.getElementById('editVoucherModal').classList.add('hidden');
+            editVoucherDraft = null;
+        }
+
+        function renderEditVoucherItems() {
+            const box = document.getElementById('evItems');
+            if (!box || !editVoucherDraft) return;
+            box.innerHTML = editVoucherDraft.items.map((it, i) => `
+                <div class="p-2 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center gap-1.5">
+                    <div class="min-w-0 flex-1">
+                        <div class="font-bold text-white truncate"><span class="font-mono text-sky-400">${it.code}</span> ${it.name}</div>
+                        <div class="text-[10px] text-slate-400">${it.orig === 0 ? 'Thêm mới • ' : ''}${it.min > 0 ? `Đã trả/chuyển/mất ${it.min} (không giảm dưới mức này) • ` : ''}Tối đa ${evMax(it)} ${it.unit || ''}</div>
+                    </div>
+                    <input type="number" min="${Math.max(1, it.min)}" max="${evMax(it)}" value="${it.qty}" onchange="evSetQty(${i}, this.value)" class="w-16 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono text-center font-bold">
+                    <button type="button" ${it.min > 0 ? 'disabled' : ''} onclick="evRemove(${i})" class="p-1.5 text-rose-400 ${it.min > 0 ? 'opacity-30' : ''}"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                </div>`).join('');
+            lucide.createIcons();
+        }
+
+        function evSetQty(i, val) {
+            const it = editVoucherDraft.items[i];
+            if (!it) return;
+            it.qty = Math.max(Math.max(1, it.min), Math.min(evMax(it), parseInt(val, 10) || 1));
+            renderEditVoucherItems();
+        }
+
+        function evRemove(i) {
+            const it = editVoucherDraft.items[i];
+            if (!it || it.min > 0) return;
+            editVoucherDraft.items.splice(i, 1);
+            renderEditVoucherItems();
+        }
+
+        function evAddDevice() {
+            const code = document.getElementById('evAddDev')?.value;
+            const qty = Math.max(1, parseInt(document.getElementById('evAddQty')?.value, 10) || 1);
+            const dev = appState.devices.find(d => d.code === code);
+            if (!dev) return;
+            let it = editVoucherDraft.items.find(x => x.code === code);
+            if (!it) {
+                it = { code: dev.code, name: dev.name, unit: dev.unit, qty: 0, orig: 0, min: 0 };
+                editVoucherDraft.items.push(it);
+            }
+            it.qty = Math.min(evMax(it), Math.max(1, it.qty + qty));
+            renderEditVoucherItems();
+        }
+
+        function saveEditVoucher() {
+            if (!can('editVoucher')) return denyToast('Chỉ Quản lý hoặc Thủ kho mới được sửa phiếu xuất kho!');
+            const draft = editVoucherDraft;
+            const show = draft && appState.showTickets.find(s => s.code === draft.code);
+            if (!show) return;
+            if (!['Đang đi show', 'Trả thiếu / Còn nợ đồ'].includes(show.status)) return denyToast('Phiếu đã trả đủ hoặc đã đóng, không thể sửa.');
+            const v = id => (document.getElementById(id)?.value || '').trim();
+            const name = v('evName'), client = v('evClient');
+            const outDate = v('evOut') || show.outDate, returnDate = v('evReturn') || show.returnDate;
+            if (!name || !client) return denyToast('Vui lòng nhập Tên show và Khách hàng!');
+            if (returnDate < outDate) return denyToast('Ngày trả dự kiến không được trước ngày xuất kho!');
+            if (draft.items.length === 0) return denyToast('Phiếu phải còn ít nhất 1 thiết bị. Nếu phiếu bị trùng, Quản lý dùng nút Xóa.');
+            const removed = (show.items || []).filter(it => !draft.items.some(x => x.code === it.code));
+            if (removed.some(it => showSettledQty(show, it) > 0)) return denyToast('Không thể bỏ thiết bị đã trả / chuyển / mất khỏi phiếu.');
+            const deltaMap = {};
+            draft.items.forEach(x => { deltaMap[x.code] = (deltaMap[x.code] || 0) + (x.qty - x.orig); });
+            removed.forEach(it => { deltaMap[it.code] = (deltaMap[it.code] || 0) - Number(it.qty || 0); });
+            for (const [code, dq] of Object.entries(deltaMap)) {
+                const dev = appState.devices.find(d => d.code === code);
+                if (dq > 0 && (!dev || Number(dev.inStock || 0) < dq)) return denyToast(`${code}: không đủ tồn kho sẵn sàng để tăng thêm ${dq}.`);
+            }
+            const changes = [];
+            const fld = (label, oldV, newV) => { if (String(oldV || '') !== String(newV || '')) changes.push(`${label}: ${oldV || '—'} → ${newV || '—'}`); };
+            fld('Tên show', show.name, name); fld('Khách hàng', show.client, client);
+            fld('Người nhận', show.receiver, v('evReceiver')); fld('Thủ kho giao', show.deliverer, v('evDeliverer'));
+            fld('Ngày xuất', show.outDate, outDate); fld('Ngày trả dự kiến', show.returnDate, returnDate); fld('Ghi chú', show.note, v('evNote'));
+            draft.items.forEach(x => { if (x.qty !== x.orig) changes.push(`${x.code}: ${x.orig} → ${x.qty}`); });
+            removed.forEach(it => changes.push(`${it.code}: bỏ khỏi phiếu (${it.qty})`));
+            if (changes.length === 0) { closeEditVoucher(); showToast('Không có thay đổi nào.', 'info'); return; }
+            if (!confirm(`LƯU THAY ĐỔI PHIẾU ${show.code}?\n\n${changes.join('\n')}\n\nTồn kho sẽ được cộng / trừ tương ứng.`)) return;
+
+            const stamp = nowFormatted();
+            const deltas = [];
+            Object.entries(deltaMap).forEach(([code, dq]) => {
+                if (dq === 0) return;
+                const dev = appState.devices.find(d => d.code === code);
+                if (dev) {
+                    dev.inStock = Math.max(0, Number(dev.inStock || 0) - dq);
+                    dev.outShow = Math.max(0, Number(dev.outShow || 0) + dq);
+                    dev.updatedAt = stamp;
+                }
+                deltas.push({ code, deltaInStock: -dq, deltaOutShow: dq, deltaDamaged: 0, deltaTotal: 0 });
+            });
+            show.name = name; show.client = client; show.receiver = v('evReceiver'); show.deliverer = v('evDeliverer');
+            show.outDate = outDate; show.returnDate = returnDate; show.note = v('evNote'); show.updatedAt = stamp;
+            show.items = draft.items.map(x => {
+                const old = (show.items || []).find(i => i.code === x.code);
+                return old ? { ...old, qty: x.qty } : { code: x.code, name: x.name, unit: x.unit, qty: x.qty, returnedQty: 0 };
+            });
+            const updatedTx = [];
+            show.items.forEach(it => {
+                let tx = appState.txDetails.find(t => t.showCode === show.code && t.deviceCode === it.code);
+                if (!tx) {
+                    tx = { lineId: `${show.code}-L${Date.now().toString(36).toUpperCase().slice(-4)}${String(it.code).slice(-3)}`, showCode: show.code, deviceCode: it.code, qtyOut: 0, qtyGood: 0, qtyDamaged: 0, qtyMissing: 0, photo: '' };
+                    appState.txDetails.push(tx);
+                }
+                tx.qtyOut = Number(it.qty);
+                tx.qtyMissing = Math.max(0, Number(it.qty) - Number(tx.qtyGood || 0) - Number(tx.qtyDamaged || 0) - Number(it.transferredQty || 0) - Number(it.lostQty || 0));
+                updatedTx.push({ ...tx });
+            });
+            removed.forEach(it => {
+                const tx = appState.txDetails.find(t => t.showCode === show.code && t.deviceCode === it.code);
+                if (tx) { tx.qtyOut = 0; tx.qtyMissing = 0; updatedTx.push({ ...tx }); }
+            });
+            const logEntry = addAuditLog('SỬA PHIẾU XUẤT', show.code, `Sửa phiếu "${show.name}": ${changes.join('; ')}.`);
+            enqueueAtomicOp('EDIT_SHOW', { deltas, show: { ...show }, txDetails: updatedTx, log: logEntry });
+            saveStateToStorage();
+            closeEditVoucher();
+            playFeedbackSound('success');
+            showToast(`Đã lưu thay đổi phiếu ${show.code}.`, 'success');
+            renderRecentVouchers();
+            renderExportDevicePicker();
+            renderDashboard();
+        }
+
+        function deleteVoucher(code) {
+            if (!can('deleteVoucher')) return denyToast('Chỉ Quản lý mới được xóa phiếu xuất kho!');
+            const show = appState.showTickets.find(s => s.code === code);
+            if (!show) return;
+            const touched = (show.items || []).some(it => showSettledQty(show, it) > 0 || it.transferredFrom);
+            if (show.status !== 'Đang đi show' || touched) {
+                return denyToast('Chỉ xóa được phiếu chưa phát sinh trả / chuyển / mất hàng (phiếu trùng). Phiếu này đã có phát sinh nên không thể xóa.');
+            }
+            const lines = (show.items || []).slice(0, 8).map(it => `• ${it.code} ${it.name}: ${it.qty} ${it.unit || ''}`).join('\n');
+            if (!confirm(`XÓA PHIẾU ${show.code}?\n\nShow: ${show.name}\nKhách hàng: ${show.client}\n${lines}\n\nPhiếu bị xóa khỏi hệ thống và toàn bộ thiết bị trên phiếu được hoàn lại tồn kho sẵn sàng.\nChỉ dùng khi phiếu bị trùng.`)) return;
+            const reason = prompt('Lý do xóa (bắt buộc):', 'Phiếu bị trùng');
+            if (reason === null || !reason.trim()) return;
+            const stamp = nowFormatted();
+            const deltas = [];
+            (show.items || []).forEach(it => {
+                const qty = Number(it.qty || 0);
+                const dev = appState.devices.find(d => d.code === it.code);
+                if (dev) {
+                    dev.outShow = Math.max(0, Number(dev.outShow || 0) - qty);
+                    dev.inStock = Number(dev.inStock || 0) + qty;
+                    dev.updatedAt = stamp;
+                }
+                deltas.push({ code: it.code, deltaInStock: qty, deltaOutShow: -qty, deltaDamaged: 0, deltaTotal: 0 });
+            });
+            const logEntry = addAuditLog('XÓA PHIẾU XUẤT', show.code, `Xóa phiếu "${show.name}" (KH: ${show.client}). Lý do: ${reason.trim()}. Hoàn lại tồn: ${(show.items || []).map(it => it.code + ' x' + it.qty).join(', ')}.`);
+            appState.showTickets = appState.showTickets.filter(s => s.code !== code);
+            appState.txDetails = appState.txDetails.filter(t => t.showCode !== code);
+            enqueueAtomicOp('DELETE_SHOW', { deltas, deleteShow: code, log: logEntry });
+            saveStateToStorage();
+            playFeedbackSound('success');
+            showToast(`Đã xóa phiếu ${code} và hoàn lại tồn kho.`, 'warning');
+            renderRecentVouchers();
+            renderExportDevicePicker();
+            renderDashboard();
+        }
+
         function renderRecentVouchers() {
             const box = document.getElementById('recentVouchersBox');
             if (!box) return;
@@ -2190,9 +2456,13 @@ function writeLogs_(ss, list) {
                         <div class="p-2 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-xs">
                             <div class="min-w-0">
                                 <div class="font-bold text-white truncate"><span class="font-mono text-amber-400">${sh.code}</span> ${sh.name}</div>
-                                <div class="text-[10px] text-slate-400">${fmtDateVN(sh.outDate)} • ${sh.client}</div>
+                                <div class="text-[10px] text-slate-400">${fmtDateVN(sh.outDate)} • ${sh.client} • ${sh.status}</div>
                             </div>
-                            <button type="button" onclick="openExportVoucherPrint('${sh.code}')" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white font-bold shrink-0">In phiếu</button>
+                            <div class="flex flex-wrap items-center justify-end gap-1 shrink-0">
+                                <button type="button" onclick="openExportVoucherPrint('${sh.code}')" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white font-bold">In phiếu</button>
+                                ${can('editVoucher') ? `<button type="button" onclick="openEditVoucher('${sh.code}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-amber-500/40 text-amber-300 font-bold">Sửa</button>` : ''}
+                                ${can('deleteVoucher') ? `<button type="button" onclick="deleteVoucher('${sh.code}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-rose-500/40 text-rose-300 font-bold">Xóa</button>` : ''}
+                            </div>
                         </div>`).join('')}
                 </div>`;
             lucide.createIcons();
@@ -2209,8 +2479,8 @@ function writeLogs_(ss, list) {
                 return `<tr>
                     <td class="${bd} p-1.5 text-center">${i + 1}</td>
                     <td class="${bd} p-1.5 font-mono">${it.code}</td>
-                    <td class="${bd} p-1.5"><strong>${it.name}</strong>${dev.specs ? `<div class="text-[10px]">${dev.specs}</div>` : ''}</td>
-                    <td class="${bd} p-1.5 text-center">${it.unit || dev.unit || ''}</td>
+                    <td class="${bd} p-1.5"><strong>${dev.name || it.name}</strong>${dev.specs ? `<div class="text-[10px]">${dev.specs}</div>` : ''}</td>
+                    <td class="${bd} p-1.5 text-center">${dev.unit || it.unit || ''}</td>
                     <td class="${bd} p-1.5 text-right font-mono font-bold">${it.qty}</td>
                     <td class="${bd} p-1.5">${dev.location || ''}</td>
                     <td class="${bd} p-1.5"></td>
@@ -2338,6 +2608,10 @@ function writeLogs_(ss, list) {
                 return;
             }
 
+            const cartTotal = exportCart.reduce((sum, c) => sum + Number(c.qty || 0), 0);
+            const cartLines = exportCart.slice(0, 10).map(c => `• ${c.code} ${c.name}: ${c.qty} ${c.unit}`).join('\n');
+            const cartMore = exportCart.length > 10 ? `\n… và ${exportCart.length - 10} mã khác` : '';
+            if (!confirm(`XÁC NHẬN XUẤT KHO?\n\nShow: ${showName}\nKhách hàng: ${client}\nNgười nhận: ${receiver}\nThủ kho giao: ${deliverer}\nNgày xuất: ${fmtDateVN(outDate)} • Trả dự kiến: ${fmtDateVN(returnDate)}\n\nTổng: ${exportCart.length} mã / ${cartTotal} thiết bị\n${cartLines}${cartMore}\n\nBấm OK để xuất kho và trừ tồn.\nBấm Hủy nếu chưa nhập xong thiết bị.`)) return;
             const seq = Date.now().toString(36).toUpperCase().slice(-5);
             const showCode = `PX-${new Date().getFullYear()}-${seq}`;
             const stamp = nowFormatted();
@@ -2515,6 +2789,8 @@ function writeLogs_(ss, list) {
             let hasRemaining = false;
             const otherShows = appState.showTickets.filter(x => x.code !== show.code && !['Đã trả đủ', 'Đã đóng - có mất hàng'].includes(x.status));
             container.innerHTML = (show.items || []).map(item => {
+                const currentDevice = appState.devices.find(d => d.code === item.code);
+                const displayName = currentDevice ? currentDevice.name : item.name;
                 const tx = appState.txDetails.find(t => t.showCode === show.code && t.deviceCode === item.code);
                 const alreadyReturned = tx
                     ? (Number(tx.qtyGood || 0) + Number(tx.qtyDamaged || 0))
@@ -2527,7 +2803,7 @@ function writeLogs_(ss, list) {
                         <div class="flex items-center justify-between">
                             <div>
                                 <span class="font-mono font-bold text-sky-400">${item.code}</span>
-                                <span class="font-bold text-white ml-1">${item.name}</span><span class="ml-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full ${remaining === 0 ? 'bg-emerald-500/20 text-emerald-300' : (alreadyReturned > 0 ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-700 text-slate-300')}">${remaining === 0 ? (Number(item.transferredQty || 0) > 0 && alreadyReturned === 0 ? 'Đã chuyển show khác' : 'Đã trả đủ') : ((alreadyReturned > 0 || Number(item.transferredQty || 0) > 0) ? 'Trả 1 phần' : 'Chưa trả')}</span>
+                                <span class="font-bold text-white ml-1">${displayName}</span><span class="ml-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full ${remaining === 0 ? 'bg-emerald-500/20 text-emerald-300' : (alreadyReturned > 0 ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-700 text-slate-300')}">${remaining === 0 ? (Number(item.transferredQty || 0) > 0 && alreadyReturned === 0 ? 'Đã chuyển show khác' : 'Đã trả đủ') : ((alreadyReturned > 0 || Number(item.transferredQty || 0) > 0) ? 'Trả 1 phần' : 'Chưa trả')}</span>
                             </div>
                             <button type="button" onclick="openCameraPhotoModal('return_item', '${item.code}')" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-bold flex items-center gap-1">
                                 <i data-lucide="camera" class="w-3 h-3"></i>
@@ -2606,6 +2882,19 @@ function writeLogs_(ss, list) {
             missEl.value = Math.max(0, remaining - vals.good - vals.dmg - vals.trans);
         }
 
+        function toggleImportDetails() {
+            importDetailsCollapsed = !importDetailsCollapsed;
+            const items = document.getElementById('importItemsContainer');
+            const btn = document.getElementById('importDetailsToggle');
+            if (items) items.classList.toggle('hidden', importDetailsCollapsed);
+            if (btn) {
+                btn.innerHTML = importDetailsCollapsed
+                    ? '<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i><span>Mở rộng chi tiết thiết bị</span>'
+                    : '<i data-lucide="chevron-up" class="w-3.5 h-3.5"></i><span>Thu gọn chi tiết thiết bị</span>';
+                lucide.createIcons();
+            }
+        }
+
         function submitImportReturn() {
             if (!can('return') && !can('transfer')) return denyToast('Chức vụ của bạn không được thu hồi hay chuyển thiết bị!');
             if (importSubmitting) return;
@@ -2613,7 +2902,6 @@ function writeLogs_(ss, list) {
             const show = appState.showTickets.find(s => s.code === code);
             if (!show) return;
 
-            // Kiểm tra tổng số lượng thực tế nhập trả lần này để chống bấm đúp / trả trùng
             let totalReturnedNow = 0;
             let transferMissingTarget = '';
             (show.items || []).forEach(item => {
@@ -2638,6 +2926,20 @@ function writeLogs_(ss, list) {
                 showToast('Không có thiết bị nào cần nhập trả thêm cho phiếu này!', 'warning');
                 return;
             }
+
+            const returnSummary = [];
+            (show.items || []).forEach(item => {
+                const tx = appState.txDetails.find(t => t.showCode === show.code && t.deviceCode === item.code);
+                const alreadyReturned = tx ? (Number(tx.qtyGood || 0) + Number(tx.qtyDamaged || 0)) : Number(item.returnedQty || 0);
+                const remaining = Math.max(0, Number(item.qty || 0) - alreadyReturned - Number(item.transferredQty || 0));
+                if (remaining <= 0) return;
+                const good = can('return') ? Math.min(remaining, Math.max(0, parseInt(document.getElementById(`retGood-${item.code}`)?.value, 10) || 0)) : 0;
+                const dmg = can('return') ? Math.min(remaining - good, Math.max(0, parseInt(document.getElementById(`retDmg-${item.code}`)?.value, 10) || 0)) : 0;
+                const trans = can('transfer') ? Math.min(remaining - good - dmg, Math.max(0, parseInt(document.getElementById(`retTrans-${item.code}`)?.value, 10) || 0)) : 0;
+                const miss = Math.max(0, remaining - good - dmg - trans);
+                if (good || dmg || trans || miss) returnSummary.push(`${item.code} - ${item.name}: tốt ${good}, hỏng ${dmg}, chuyển ${trans}, còn thiếu ${miss}`);
+            });
+            if (!confirm(`XÁC NHẬN THU HỒI VỀ KHO?\n\nPhiếu: ${show.code} - ${show.name}\n\n${returnSummary.join('\n')}\n\nTổng xử lý lần này: ${totalReturnedNow} thiết bị.\nBấm Hủy nếu thông tin chưa đúng.`)) return;
 
             importSubmitting = true;
             try {
@@ -3590,9 +3892,20 @@ function writeLogs_(ss, list) {
                     targetDev.location = location;
                     targetDev.specs = specs;
                     targetDev.updatedAt = stamp;
+                    appState.showTickets.forEach(show => {
+                        (show.items || []).forEach(item => {
+                            if (item.code === editCode) item.name = name;
+                        });
+                    });
+                    appState.repairTickets.forEach(ticket => {
+                        if (ticket.deviceCode === editCode) ticket.deviceName = name;
+                    });
                 }
                 const logEntry = addAuditLog('CẬP NHẬT THIẾT BỊ', editCode, `Cập nhật thông tin ${name} (${location}).`);
                 enqueueAtomicOp('UPSERT_DEVICE', { upsertDevice: { ...targetDev }, log: logEntry });
+                appState.showTickets.filter(show => (show.items || []).some(item => item.code === editCode)).forEach(show => {
+                    enqueueAtomicOp('EDIT_SHOW', { show: { ...show } });
+                });
             } else {
                 if (appState.devices.some(x => x.code === sku)) {
                     showToast(`Mã thiết bị ${sku} đã tồn tại!`, 'error');
@@ -4148,7 +4461,7 @@ function writeLogs_(ss, list) {
                         else mappedShows.unshift({ ...s });
                     }
                 });
-                appState.showTickets = mappedShows;
+                appState.showTickets = mappedShows.filter(sh => !appState.pendingOps.some(op => op.payload && op.payload.deleteShow === sh.code));
             }
 
             if (Array.isArray(payload.txDetails)) {
@@ -4172,7 +4485,7 @@ function writeLogs_(ss, list) {
                         });
                     }
                 });
-                appState.txDetails = mappedTx;
+                appState.txDetails = mappedTx.filter(t => !appState.pendingOps.some(op => op.payload && op.payload.deleteShow === t.showCode));
             }
 
             if (Array.isArray(payload.repairs)) {
@@ -4245,6 +4558,7 @@ function writeLogs_(ss, list) {
             }
 
             populateWarehouseDropdowns();
+            syncDeviceNamesAcrossRecords();
         }
 
         async function flushPendingOps(silent = true) {
