@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>SKMLED WMS - Quản Lý Kho Thiết Bị Sự Kiện</title>
+    <title>Kho SKMLED</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Inter & JetBrains Mono -->
@@ -14,6 +14,11 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     <!-- HTML5-QRCode cho Camera quét QR/Barcode thật trên điện thoại -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <!-- jsPDF + html2canvas để lưu phiếu in ra file PDF tải về máy -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- QRCode để tạo mã QR thiết bị khi xem chi tiết & in tem -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
     <script>
         tailwind.config = {
@@ -86,8 +91,8 @@
                     <div class="absolute -inset-2 rounded-3xl bg-sky-500/15 blur-xl pointer-events-none"></div>
                     <img data-skm-logo alt="SKM LED" class="h-11 w-auto relative">
                 </div>
-                <p class="text-[11px] font-bold tracking-[0.2em] uppercase text-slate-400">CHÀO MỪNG AE SKMLED</p>
-                <p class="text-[9px] text-slate-600 mt-0.5">Bản cập nhật 10/12/2026 • v11</p>
+                <p class="text-[11px] font-bold tracking-[0.2em] uppercase text-slate-400">CHÀO MỪNG AE SKM LED</p>
+                <p class="text-[9px] text-slate-600 mt-0.5">Bản cập nhật 12/12/2026 • v18 </p>
             </div>
 
             <!-- Chọn tài khoản nhân sự & Bàn phím PIN -->
@@ -164,6 +169,7 @@
                             <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
                             <span id="syncStatusText" class="text-emerald-300 truncate">Đã kết nối Google Sheets</span>
                         </button>
+                        <div id="headerClock" class="text-[10px] font-mono font-bold text-slate-300 mt-0.5 text-left" title="Giờ Việt Nam (+7)">--/--/---- --:--</div>
                     </div>
                 </div>
 
@@ -320,7 +326,10 @@
                     <div id="exportCartBox" class="hidden bg-amber-950/30 border border-amber-500/40 rounded-2xl p-3 space-y-2.5">
                         <div class="flex items-center justify-between">
                             <span class="text-xs font-bold text-amber-300">Danh sách thiết bị xuất show</span>
-                            <span id="exportCartCount" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">0 mã</span>
+                            <div class="flex items-center gap-2">
+                                <span id="exportCartCount" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">0 mã</span>
+                                <button type="button" onclick="clearExportCart()" class="text-[10px] font-bold text-rose-300 hover:underline">Xóa giỏ</button>
+                            </div>
                         </div>
                         <div id="exportCartItems" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
                         <button type="button" onclick="submitExportVoucher()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow-lg flex items-center justify-center gap-1.5">
@@ -356,6 +365,7 @@
                     <div id="impSubView-return" class="space-y-3">
                         <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3 space-y-2 text-xs">
                             <label class="text-slate-400 font-bold block">Chọn phiếu show cần thu hồi về kho</label>
+                            <div id="importShowFilterBar" class="grid grid-cols-4 gap-1.5"></div>
                             <select id="importShowSelect" onchange="renderImportShowItems()" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold"></select>
                             <div id="importShowMeta" class="text-[11px] text-slate-300 bg-slate-900/90 p-2.5 rounded-xl border border-slate-800"></div>
                             <button type="button" id="importDetailsToggle" onclick="toggleImportDetails()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[11px] font-bold flex items-center justify-center gap-1.5">
@@ -435,6 +445,10 @@
                     <div id="subView-devices" class="space-y-2.5">
                         <div class="flex items-center gap-1.5">
                             <input type="text" id="catalogSearchInput" oninput="renderCatalogList()" placeholder="Tìm mã SKM, tên thiết bị, thông số..." class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white">
+                            <button type="button" onclick="openQrLabelPrintModal()" title="In tem nhãn mã QR hàng loạt" class="px-2.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold shrink-0 flex items-center gap-1">
+                                <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+                                <span>In Tem</span>
+                            </button>
                             <button type="button" id="btnAddNewDevice" onclick="openAddDeviceModal()" class="hidden px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shrink-0">+ Thêm</button>
                         </div>
                         <div class="flex items-center justify-between gap-2">
@@ -490,6 +504,7 @@
                                 <button type="button" onclick="exportTabCSV('repairs')" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-left font-semibold text-rose-300">CSV Báo hỏng</button>
                                 <button type="button" onclick="exportTabCSV('losses')" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-left font-semibold text-rose-300">CSV Hàng mất theo show</button>
                                 <button type="button" onclick="exportTabCSV('audit')" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-left font-semibold text-purple-300">CSV Kiểm kê</button>
+                                <button type="button" onclick="openQrLabelPrintModal()" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-left font-semibold text-amber-300">In Tem Nhãn QR Kho</button>
                             </div>
                             <div id="lossReportBox"></div>
                             <button type="button" onclick="openPdfPrintPreview()" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center justify-center gap-1.5">
@@ -574,12 +589,16 @@
                         <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                 </div>
+                <div id="cameraPreviewBox" class="hidden space-y-2">
+                    <img id="cameraPreviewImg" src="" alt="Ảnh đối soát" class="w-full max-h-52 object-contain rounded-xl border border-slate-700 bg-slate-950">
+                    <button type="button" onclick="clearCurrentTargetPhoto()" class="w-full py-2 rounded-xl bg-slate-800 border border-rose-500/40 text-rose-300 font-bold">Xóa ảnh hiện tại</button>
+                </div>
                 <label class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center justify-center gap-2 cursor-pointer">
                     <i data-lucide="camera" class="w-4 h-4"></i>
                     <span>Mở Camera / Chọn Ảnh Từ Máy</span>
                     <input type="file" accept="image/*" capture="environment" onchange="handleRealPhotoUpload(event)" class="hidden">
                 </label>
-                
+
             </div>
         </div>
 
@@ -646,6 +665,7 @@
                         <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                 </div>
+                <div id="dmgSplitBanner" class="hidden text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/40 rounded-xl px-2.5 py-2"></div>
                 <div class="space-y-2.5 text-xs">
                     <div>
                         <label class="text-slate-400 block mb-1">Chọn thiết bị hỏng *</label>
@@ -689,6 +709,10 @@
                             <i data-lucide="printer" class="w-4 h-4"></i>
                             <span>In / Lưu PDF</span>
                         </button>
+                        <button type="button" onclick="downloadVoucherPdf()" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            <span>Lưu PDF</span>
+                        </button>
                         <button type="button" onclick="closePdfPrintPreview()" class="px-3 py-2 rounded-xl bg-slate-200 text-slate-800 text-xs font-bold">Đóng</button>
                     </div>
                 </div>
@@ -704,6 +728,95 @@
                     <button type="button" onclick="closeEditVoucher()" class="p-1 rounded-lg bg-slate-800 text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button>
                 </div>
                 <div id="editVoucherBody" class="space-y-2.5"></div>
+            </div>
+        </div>
+
+        <!-- MODAL: CHỌN DANH SÁCH IN TEM NHÃN QR (HÀNG LOẠT) -->
+        <div id="qrLabelModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4 no-print">
+            <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl text-xs">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <h3 class="font-bold text-sm text-amber-400 flex items-center gap-1.5">
+                        <i data-lucide="qr-code" class="w-4 h-4"></i>
+                        <span>In Tem Nhãn QR Thiết Bị</span>
+                    </h3>
+                    <button type="button" onclick="closeQrLabelModal()" class="p-1 rounded-lg bg-slate-800 text-slate-400">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <select id="qrLabelZoneFilter" onchange="renderQrLabelSelectList()" class="flex-1 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></select>
+                    <button type="button" onclick="toggleSelectAllQrLabels(true)" class="px-2.5 py-2 rounded-xl bg-slate-800 text-sky-300 font-bold shrink-0">Chọn tất</button>
+                    <button type="button" onclick="toggleSelectAllQrLabels(false)" class="px-2.5 py-2 rounded-xl bg-slate-800 text-slate-400 font-bold shrink-0">Bỏ chọn</button>
+                </div>
+                <div id="qrLabelDeviceChecklist" class="space-y-1.5 max-h-60 overflow-y-auto pr-0.5"></div>
+                <button type="button" onclick="printSelectedQrLabels()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold flex items-center justify-center gap-1.5">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span>TẠO BẢN IN TEM QR (<span id="qrLabelSelectedCount">0</span> MÃ)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- MODAL: HOÀN TẤT SỬA CHỮA (NHẬP CHI PHÍ & GHI CHÚ) -->
+        <div id="completeRepairModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4 no-print">
+            <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl text-xs">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <h3 class="font-bold text-sm text-emerald-400">Hoàn Tất Sửa Chữa Thiết Bị</h3>
+                    <button type="button" onclick="closeCompleteRepairModal()" class="p-1 rounded-lg bg-slate-800 text-slate-400">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <input type="hidden" id="compRepairId">
+                <div id="compRepairSummary" class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-300"></div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="text-slate-400 block mb-1">SL sửa được</label>
+                        <input type="number" id="compRepairFixedQty" min="0" value="0" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 font-mono text-white">
+                    </div>
+                    <div>
+                        <label class="text-slate-400 block mb-1">SL không sửa được</label>
+                        <input type="number" id="compRepairDeadQty" min="0" value="0" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 font-mono text-white">
+                    </div>
+                </div>
+                <div id="compRepairDeadHint" class="hidden text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-2.5 py-1.5"></div>
+                <div>
+                    <label class="text-slate-400 block mb-1">Chi phí sửa chữa / thay linh kiện (VNĐ)</label>
+                    <input type="number" id="compRepairCost" min="0" value="0" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 font-mono text-white">
+                </div>
+                <div>
+                    <label class="text-slate-400 block mb-1">Ghi chú kết quả sửa chữa</label>
+                    <input type="text" id="compRepairNote" placeholder="VD: Đã thay nguồn 5V-40A, test chạy ổn định..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                </div>
+                <button type="button" onclick="confirmCompleteRepairTicket()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">
+                    XÁC NHẬN HOÀN TẤT &amp; NHẬP LẠI KHO SẴN SÀNG
+                </button>
+            </div>
+        </div>
+
+        <!-- MODAL: QUYẾT ĐỊNH HƯỚNG SỬA (SỬA TẠI KHO / GỬI ĐI SỬA) -->
+        <div id="repairDecisionModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4 no-print">
+            <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl text-xs">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <h3 class="font-bold text-sm text-sky-400">Quyết Định Hướng Sửa</h3>
+                    <button type="button" onclick="closeRepairDecisionModal()" class="p-1 rounded-lg bg-slate-800 text-slate-400">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <input type="hidden" id="repairDecisionTicket">
+                <div id="repairDecisionSummary" class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-300"></div>
+                <div>
+                    <label class="text-slate-400 block mb-1">Hướng sửa chữa</label>
+                    <select id="repairDecisionPath" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                        <option value="inhouse">Sửa tại kho</option>
+                        <option value="outsourced">Gửi đi sửa</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-slate-400 block mb-1">Ghi chú quyết định</label>
+                    <input type="text" id="repairDecisionNote" placeholder="VD: Gửi vendor LED A thay module nguồn..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                </div>
+                <button type="button" onclick="confirmRepairDecision()" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold">
+                    XÁC NHẬN QUYẾT ĐỊNH
+                </button>
             </div>
         </div>
 
@@ -764,7 +877,9 @@ const OP_ALLOWED_ = {
   TRANSFER_IN: ['manager', 'keeper', 'lead'],
   WRITE_OFF_SHOW: ['manager', 'keeper'],
   NEW_DAMAGE: ['manager', 'keeper', 'lead'],
-  COMPLETE_REPAIR: ['manager', 'maint'],
+  COMPLETE_REPAIR: ['manager', 'maint', 'keeper'],
+  SPLIT_DAMAGE_TICKET: ['manager', 'keeper', 'maint'],
+  SET_REPAIR_DECISION: ['manager', 'keeper'],
   DISPOSE_DEVICE: ['manager'],
   AUDIT_SUBMIT: ['manager', 'keeper'],
   AUDIT_REVIEW: ['manager'],
@@ -781,6 +896,12 @@ function opAllowed_(role, op) {
   if (rk !== 'manager' && (p.auditRecords || []).some(a => a.status === 'Đã duyệt chốt sổ')) return false;
   // Nhóm trưởng / Kỹ thuật chỉ được chuyển show, không được nhập hàng về kho
   if (op.type === 'IMPORT_RETURN' && rk === 'lead' && (p.deltas || []).some(d => Number(d.deltaInStock || 0) !== 0 || Number(d.deltaDamaged || 0) !== 0)) return false;
+  // Hoàn tất sửa theo hướng sửa: Gửi đi sửa -> Quản lý / Thủ kho; Sửa tại kho (hoặc chưa quyết) -> Quản lý / Bảo trì
+  if (op.type === 'COMPLETE_REPAIR') {
+    const rp = (p.repairs || [])[0] || {};
+    if (rk === 'keeper' && rp.repairPath !== 'outsourced') return false;
+    if (rk === 'maint' && rp.repairPath === 'outsourced') return false;
+  }
   return true;
 }
 
@@ -1071,13 +1192,34 @@ function applySingleAtomicOp_(ss, op) {
     deleteRowsWhere_(ss, SHEET_NAMES.SHOWS, 1, p.deleteShow);
     deleteRowsWhere_(ss, SHEET_NAMES.TX_DETAILS, 1, p.deleteShow);
   }
-  // 3. Thêm/cập nhật Phiếu Show
+  // 3. Thêm/cập nhật Phiếu Show (ghi theo tên cột, chống lệch)
   if (p.show) {
-    upsertByKey_(ss, SHEET_NAMES.SHOWS, 1, p.show.code, [
-      p.show.id, p.show.code, p.show.name, p.show.client, p.show.outDate, p.show.returnDate,
-      p.show.actualReturnDate || '', p.show.status, p.show.manager, JSON.stringify(p.show.items || []),
-      p.show.note || '', p.show.updatedAt || '', p.show.deliverer || '', p.show.receiver || '', p.show.photo || ''
-    ]);
+    ensureShowsHeader_(ss);
+    const shShow = ss.getSheetByName(SHEET_NAMES.SHOWS);
+    if (shShow) {
+      const lastRow = shShow.getLastRow();
+      let targetRow = 0;
+      if (lastRow >= 2) {
+        const keys = shShow.getRange(2, 2, lastRow - 1, 1).getValues();
+        for (let i = 0; i < keys.length; i++) {
+          if (String(keys[i][0]).trim() === String(p.show.code).trim()) { targetRow = i + 2; break; }
+        }
+      }
+      const lastCol = Math.max(shShow.getLastColumn(), 1);
+      const hdr = shShow.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim());
+      const valueMap = {
+        'ID': p.show.id || '', 'Mã phiếu': p.show.code || '', 'Tên show / Sự kiện': p.show.name || '',
+        'Khách hàng': p.show.client || '', 'Ngày xuất kho': p.show.outDate || '', 'Ngày trả dự kiến': p.show.returnDate || '',
+        'Ngày trả thực tế': p.show.actualReturnDate || '', 'Trạng thái': p.show.status || '', 'Giờ nhập kho': p.show.returnedAtFull || '',
+        'Người phụ trách': p.show.manager || '', 'Danh sách món': JSON.stringify(p.show.items || []),
+        'Danh sách thiết bị (JSON)': JSON.stringify(p.show.items || []),
+        'Ghi chú': p.show.note || '', 'Cập nhật lúc': p.show.updatedAt || '',
+        'Người giao': p.show.deliverer || '', 'Người nhận': p.show.receiver || '', 'Ảnh đính kèm': p.show.photo || ''
+      };
+      const row = hdr.map(name => valueMap[name] !== undefined ? valueMap[name] : '');
+      const destRow = targetRow > 0 ? targetRow : lastRow + 1;
+      shShow.getRange(destRow, 1, 1, row.length).setValues([row]);
+    }
   }
   // 4. Thêm/cập nhật Chi tiết xuất nhập
   if (Array.isArray(p.txDetails)) {
@@ -1090,11 +1232,17 @@ function applySingleAtomicOp_(ss, op) {
   }
   // 5. Thêm/cập nhật Phiếu báo hỏng & sửa chữa
   if (Array.isArray(p.repairs)) {
+    ensureRepairsHeader_(ss);
     p.repairs.forEach(r => {
       upsertByKey_(ss, SHEET_NAMES.REPAIRS, 1, r.ticketCode, [
         r.id, r.ticketCode, r.deviceId || r.deviceCode, r.deviceCode, r.deviceName,
         Number(r.qty || 0), r.issue, r.severity, r.status, Number(r.cost || 0),
-        r.handler || '', r.reportedDate, r.doneDate || '', r.note || '', r.updatedAt || ''
+        r.handler || '', r.reportedDate, r.doneDate || '', r.note || '', r.updatedAt || '',
+        (r.repairPath === 'outsourced' ? 'Gửi đi sửa' : (r.repairPath === 'inhouse' ? 'Sửa tại kho' : '')),
+        r.repairDecisionNote || '', r.repairDecisionBy || '', r.repairDecisionDate || '',
+        (r.fixedQty !== undefined && r.fixedQty !== '') ? Number(r.fixedQty) : '',
+        (r.deadQty !== undefined && r.deadQty !== '') ? Number(r.deadQty) : '',
+        r.splitFromTicket || ''
       ]);
     });
   }
@@ -1208,17 +1356,72 @@ function writeDevices_(ss, list) {
   sh.getRange(2, 1, rows.length, 15).setValues(rows);
 }
 
-function writeShows_(ss, list) {
+const SHOW_SHEET_HEADERS_ = ['ID', 'Mã phiếu', 'Tên show / Sự kiện', 'Khách hàng', 'Ngày xuất kho', 'Ngày trả dự kiến', 'Ngày trả thực tế', 'Trạng thái', 'Giờ nhập kho', 'Người phụ trách', 'Danh sách món', 'Ghi chú', 'Cập nhật lúc', 'Người giao', 'Người nhận', 'Ảnh đính kèm'];
+
+function ensureShowsHeader_(ss) {
   const sh = ss.getSheetByName(SHEET_NAMES.SHOWS);
   if (!sh) return;
-  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 15).clearContent();
+  if (sh.getLastRow() < 1) {
+    sh.getRange(1, 1, 1, SHOW_SHEET_HEADERS_.length).setValues([SHOW_SHEET_HEADERS_]);
+    return;
+  }
+  const lastCol = Math.max(sh.getLastColumn(), 1);
+  const cur = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  const curNames = cur.map(h => String(h || '').trim());
+  // Sheet chưa có header nào (dòng 1 trống): ghi cả khối header từ cột 1
+  if (curNames.every(n => !n)) {
+    sh.getRange(1, 1, 1, SHOW_SHEET_HEADERS_.length).setValues([SHOW_SHEET_HEADERS_]);
+    return;
+  }
+  // KHÔNG ghi đè tên cột theo vị trí (tránh dịch dữ liệu cũ). Chỉ THÊM các cột còn thiếu vào bên phải.
+  SHOW_SHEET_HEADERS_.forEach((name) => {
+    if (!curNames.includes(name)) {
+      const targetCol = curNames.length + 1;
+      sh.getRange(1, targetCol).setValue(name);
+      curNames.push(name);
+    }
+  });
+}
+
+// Ghi 1 dòng phiếu show THEO TÊN CỘT (chống lệch thứ tự cột trên trang tính)
+function writeShowRowByHeader_(sh, s) {
+  const lastCol = Math.max(sh.getLastColumn(), 1);
+  const hdr = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim());
+  const valueMap = {
+    'ID': s.id || '', 'Mã phiếu': s.code || '', 'Tên show / Sự kiện': s.name || '',
+    'Khách hàng': s.client || '', 'Ngày xuất kho': s.outDate || '', 'Ngày trả dự kiến': s.returnDate || '',
+    'Ngày trả thực tế': s.actualReturnDate || '', 'Trạng thái': s.status || '', 'Giờ nhập kho': s.returnedAtFull || '',
+    'Người phụ trách': s.manager || '', 'Danh sách món': JSON.stringify(s.items || []), 'Ghi chú': s.note || '',
+    'Cập nhật lúc': s.updatedAt || '', 'Người giao': s.deliverer || '', 'Người nhận': s.receiver || '',
+    'Ảnh đính kèm': s.photo || ''
+  };
+  // Cột cũ 'Danh sách thiết bị (JSON)' từ bản trước: vẫn ghi đè đúng nội dung items
+  if (hdr.includes('Danh sách thiết bị (JSON)')) valueMap['Danh sách thiết bị (JSON)'] = JSON.stringify(s.items || []);
+  const row = hdr.map(name => valueMap[name] !== undefined ? valueMap[name] : '');
+  sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setValues([row]);
+}
+
+function writeShows_(ss, list) {
+  ensureShowsHeader_(ss);
+  const sh = ss.getSheetByName(SHEET_NAMES.SHOWS);
+  if (!sh) return;
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(sh.getLastColumn(), 16)).clearContent();
   if (!list.length) return;
-  const rows = list.map(s => [
-    s.id, s.code, s.name, s.client, s.outDate, s.returnDate, s.actualReturnDate || '',
-    s.status, s.manager, JSON.stringify(s.items || []), s.note || '', s.updatedAt || '',
-    s.deliverer || '', s.receiver || '', s.photo || ''
-  ]);
-  sh.getRange(2, 1, rows.length, 15).setValues(rows);
+  const lastCol = Math.max(sh.getLastColumn(), 1);
+  const hdr = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim());
+  const rows = list.map(s => {
+    const valueMap = {
+      'ID': s.id || '', 'Mã phiếu': s.code || '', 'Tên show / Sự kiện': s.name || '',
+      'Khách hàng': s.client || '', 'Ngày xuất kho': s.outDate || '', 'Ngày trả dự kiến': s.returnDate || '',
+      'Ngày trả thực tế': s.actualReturnDate || '', 'Trạng thái': s.status || '', 'Giờ nhập kho': s.returnedAtFull || '',
+      'Người phụ trách': s.manager || '', 'Danh sách món': JSON.stringify(s.items || []), 'Ghi chú': s.note || '',
+      'Cập nhật lúc': s.updatedAt || '', 'Người giao': s.deliverer || '', 'Người nhận': s.receiver || '',
+      'Ảnh đính kèm': s.photo || ''
+    };
+    if (hdr.includes('Danh sách thiết bị (JSON)')) valueMap['Danh sách thiết bị (JSON)'] = JSON.stringify(s.items || []);
+    return hdr.map(name => valueMap[name] !== undefined ? valueMap[name] : '');
+  });
+  sh.getRange(2, 1, rows.length, hdr.length).setValues(rows);
 }
 
 function writeTxDetails_(ss, list) {
@@ -1230,16 +1433,39 @@ function writeTxDetails_(ss, list) {
   sh.getRange(2, 1, rows.length, 8).setValues(rows);
 }
 
-function writeRepairs_(ss, list) {
+const REPAIR_SHEET_HEADERS_ = ['ID', 'Mã phiếu lỗi', 'ID thiết bị', 'Mã thiết bị', 'Tên thiết bị', 'Số lượng hỏng', 'Tình trạng lỗi', 'Mức độ', 'Trạng thái sửa', 'Chi phí sửa (VNĐ)', 'Người xử lý', 'Ngày báo', 'Ngày hoàn tất', 'Ghi chú', 'Cập nhật lúc', 'Hướng sửa', 'Ghi chú quyết định', 'Người quyết định', 'Ngày quyết định', 'SL sửa được', 'SL không sửa được', 'Phiếu kế thừa'];
+
+function ensureRepairsHeader_(ss) {
   const sh = ss.getSheetByName(SHEET_NAMES.REPAIRS);
   if (!sh) return;
-  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 15).clearContent();
+  if (sh.getLastRow() < 1) {
+    sh.getRange(1, 1, 1, REPAIR_SHEET_HEADERS_.length).setValues([REPAIR_SHEET_HEADERS_]);
+    return;
+  }
+  const cur = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0];
+  for (let i = 0; i < REPAIR_SHEET_HEADERS_.length; i++) {
+    if (String(cur[i] || '').trim() !== REPAIR_SHEET_HEADERS_[i]) {
+      sh.getRange(1, i + 1).setValue(REPAIR_SHEET_HEADERS_[i]);
+    }
+  }
+}
+
+function writeRepairs_(ss, list) {
+  ensureRepairsHeader_(ss);
+  const sh = ss.getSheetByName(SHEET_NAMES.REPAIRS);
+  if (!sh) return;
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 22).clearContent();
   if (!list.length) return;
   const rows = list.map(r => [
     r.id, r.ticketCode, r.deviceId || r.deviceCode, r.deviceCode, r.deviceName, r.qty,
-    r.issue, r.severity, r.status, r.cost || 0, r.handler || '', r.reportedDate, r.doneDate || '', r.note || '', r.updatedAt || ''
+    r.issue, r.severity, r.status, r.cost || 0, r.handler || '', r.reportedDate, r.doneDate || '', r.note || '', r.updatedAt || '',
+    (r.repairPath === 'outsourced' ? 'Gửi đi sửa' : (r.repairPath === 'inhouse' ? 'Sửa tại kho' : '')),
+    r.repairDecisionNote || '', r.repairDecisionBy || '', r.repairDecisionDate || '',
+    (r.fixedQty !== undefined && r.fixedQty !== '') ? Number(r.fixedQty) : '',
+    (r.deadQty !== undefined && r.deadQty !== '') ? Number(r.deadQty) : '',
+    r.splitFromTicket || ''
   ]);
-  sh.getRange(2, 1, rows.length, 15).setValues(rows);
+  sh.getRange(2, 1, rows.length, 22).setValues(rows);
 }
 
 function writeAudit_(ss, list) {
@@ -1407,9 +1633,12 @@ function writeLogs_(ss, list) {
         let currentUser = null;
         let authToken = '';
         let damagePhoto = '';
+        let pendingSplitFromTicket = null;
         let exportCart = [];
         let exportVoucherPhoto = '';
         let returnItemPhotos = {};
+        // Bộ lọc danh sách phiếu show ở mục Nhập Trả Show: all | pending | complete | transferred
+        let importShowFilter = 'all';
         let importSubmitting = false;
         let importDetailsCollapsed = false;
         let auditDraftCounts = {};
@@ -1417,6 +1646,7 @@ function writeLogs_(ss, list) {
         let qrScannerContext = 'global';
         let html5QrInstance = null;
         let cameraModalTarget = { type: '', id: '' };
+        let qrLabelSelectedCodes = new Set();
         let isOnline = navigator.onLine;
         let syncInProgress = false;
         let backgroundSyncTimer = null;
@@ -1544,10 +1774,28 @@ function writeLogs_(ss, list) {
         }
 
         // =========================================================================
-        // 4. TIỆN ÍCH ÂM THANH, RUNG, THÔNG BÁO & THỜI GIAN
+        // 4. TIỆN ÍCH ÂM THANH, RUNG, THÔNG BÁO & THỜI GIAN (MUI GIỜ +7)
         // =========================================================================
+        const APP_TZ = 'Asia/Ho_Chi_Minh';
+
+        function tzNow() {
+            // Giờ hiện tại theo múi giờ +7, có bù thêm độ lệch đo được từ server (nếu có mạng)
+            const now = new Date(Date.now() + tzOffsetMs);
+            // Lấy thời điểm hiện tại đúng theo múi giờ +7 (Việt Nam) dù thiết bị đặt múi giờ nào
+            try {
+                const parts = new Intl.DateTimeFormat('en-CA', {
+                    timeZone: APP_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+                    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+                }).formatToParts(now).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
+                return new Date(`${parts.year}-${parts.month}-${parts.day}T${parts.hour === '24' ? '00' : parts.hour}:${parts.minute}:${parts.second}`);
+            } catch (_) {
+                const local = new Date(now.toLocaleString('en-US', { timeZone: APP_TZ }));
+                return isNaN(local) ? now : local;
+            }
+        }
+
         function nowFormatted() {
-            const d = new Date();
+            const d = tzNow();
             const pad = n => String(n).padStart(2, '0');
             return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
         }
@@ -1557,14 +1805,48 @@ function writeLogs_(ss, list) {
             return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
         }
 
+        function parseStampVN(v) {
+            // Đọc lại mốc giờ dạng "dd/MM/yyyy HH:mm" (định dạng app ghi vào phiếu & nhật ký)
+            const m = String(v || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T]?(\d{1,2}):(\d{2})/);
+            if (!m) return null;
+            return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4]), Number(m[5]));
+        }
+
+        function normalizeStampToVN(v) {
+            // Quy mọi mốc giờ server trả về (ISO/UTC, Date) về "dd/MM/yyyy HH:mm" giờ +7
+            const s = String(v || '').trim();
+            if (!s) return s;
+            if (parseStampVN(s)) return s; // đã là dạng app ghi
+            // Chuỗi ngày trần (yyyy-MM-dd): giữ nguyên ngày, KHÔNG tự suy ra giờ (tránh lệch múi giờ giả 17:00)
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
+            const d = new Date(s);
+            if (isNaN(d)) return s;
+            const vn = new Date(d.toLocaleString('en-US', { timeZone: APP_TZ }));
+            if (isNaN(vn)) return s;
+            const pad = n => String(n).padStart(2, '0');
+            return `${pad(vn.getDate())}/${pad(vn.getMonth() + 1)}/${vn.getFullYear()} ${pad(vn.getHours())}:${pad(vn.getMinutes())}`;
+        }
+
         function todayIso() {
-            return localIso(new Date());
+            return localIso(tzNow());
         }
 
         function plusDaysIso(days) {
-            const d = new Date();
+            const d = tzNow();
             d.setDate(d.getDate() + days);
             return localIso(d);
+        }
+
+        function startHeaderClock() {
+            const el = document.getElementById('headerClock');
+            if (!el) return;
+            const tick = () => {
+                const d = tzNow();
+                const pad = n => String(n).padStart(2, '0');
+                el.textContent = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+            };
+            tick();
+            if (!startHeaderClock.timer) startHeaderClock.timer = setInterval(tick, 1000);
         }
 
         function playFeedbackSound(type = 'beep') {
@@ -1622,10 +1904,13 @@ function writeLogs_(ss, list) {
             writeoff: ['manager', 'keeper'],
             reportDamage: ['manager', 'keeper', 'lead'],
             repair: ['manager', 'maint'],
+            repairOut: ['manager', 'keeper'],
+            repairDecision: ['manager', 'keeper'],
             dispose: ['manager'],
             auditSubmit: ['manager', 'keeper'],
             auditReview: ['manager'],
             deviceEdit: ['manager', 'keeper'],
+            deviceDelete: ['manager'],
             sheetsSync: ['manager'],
             editVoucher: ['manager', 'keeper'],
             deleteVoucher: ['manager']
@@ -1765,7 +2050,7 @@ function writeLogs_(ss, list) {
             const inp = document.getElementById('pinTextInput');
             if (inp && inp.value !== currentPinInput) inp.value = currentPinInput;
             dotsEl.innerHTML = currentPinInput.length === 0
-                ? '<span class="text-[11px] text-slate-500">Chạm để nhập mật khẩu</span>'
+                ? '<span class="text-[11px] text-slate-500">Chạm để nhập mật khẩu </span>'
                 : `<span class="font-mono font-extrabold text-2xl tracking-[0.25em] text-sky-300 leading-none">${'*'.repeat(currentPinInput.length)}</span>`;
         }
 
@@ -1930,9 +2215,34 @@ function writeLogs_(ss, list) {
 
             const recSel = document.getElementById('expReceiver');
             if (recSel) {
-                recSel.innerHTML = appState.staff.map(s =>
+                const prevReceiver = recSel.value;
+                const receiverOptions = appState.staff.map(s =>
                     `<option value="${s.name}" ${currentUser && s.id === currentUser.id ? 'selected' : ''}>${s.name} (${s.role})</option>`
                 ).join('');
+                const CUSTOM_RECEIVER = 'Người nhận khác (nhập tên)';
+                recSel.innerHTML = receiverOptions + `<option value="${CUSTOM_RECEIVER}" ${prevReceiver === CUSTOM_RECEIVER ? 'selected' : ''}>${CUSTOM_RECEIVER}</option>`;
+                if (prevReceiver && [...recSel.options].some(o => o.value === prevReceiver)) recSel.value = prevReceiver;
+                recSel.onchange = () => {
+                    if (recSel.value === CUSTOM_RECEIVER) {
+                        const customName = (prompt('Nhập tên người nhận đi show:', '') || '').trim();
+                        if (customName && !appState.staff.some(s => s.name === customName)) {
+                            let opt = recSel.querySelector('option[data-custom-receiver]');
+                            if (!opt) {
+                                opt = document.createElement('option');
+                                opt.dataset.customReceiver = '1';
+                                recSel.insertBefore(opt, recSel.querySelector(`option[value="${CUSTOM_RECEIVER}"]`));
+                            }
+                            opt.value = customName;
+                            opt.textContent = `${customName} (người nhận ngoài)`;
+                            opt.selected = true;
+                        } else if (!customName) {
+                            recSel.selectedIndex = 0;
+                        } else if (customName && appState.staff.some(s => s.name === customName)) {
+                            showToast('Tên này đã có trong danh sách nhân sự, đã chọn sẵn.', 'info');
+                            recSel.value = customName;
+                        }
+                    }
+                };
             }
 
             const gasInput = document.getElementById('gasUrlInput');
@@ -2066,7 +2376,7 @@ function writeLogs_(ss, list) {
                     alerts.push({
                         level: 'high',
                         title: `Quá hạn trả show: ${s.code} (${s.name})`,
-                        desc: `Hạn trả dự kiến ${s.returnDate} • Phụ trách: ${s.receiver || s.manager}.`
+                        desc: `Hạn trả dự kiến ${fmtDateTimeVN(s.returnDate)} • Phụ trách: ${s.receiver || s.manager}.`
                     });
                 }
             });
@@ -2099,8 +2409,10 @@ function writeLogs_(ss, list) {
                                     <span class="text-xs font-bold text-white truncate">${s.name}</span>
                                 </div>
                                 <div class="text-[10px] text-slate-400 mt-0.5">KH: ${s.client} • Nhận: ${s.receiver || s.manager} • ${totalQty} thiết bị</div>
+                                <div class="text-[10px] text-slate-500 mt-0.5">Xuất: ${fmtDateVN(s.outDate)} • Trả dự kiến: ${fmtDateVN(s.returnDate)}</div>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0">
+                                <button type="button" onclick="openShowDetailModal('${s.code}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-bold shrink-0">Chi tiết</button>
                                 <button type="button" onclick="openExportVoucherPrint('${s.code}')" class="px-2.5 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-[11px] font-bold">In phiếu</button>
                                 <button type="button" onclick="jumpToReturnShow('${s.code}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold shrink-0">Nhập trả</button>
                             </div>
@@ -2219,9 +2531,23 @@ function writeLogs_(ss, list) {
             renderExportDevicePicker();
         }
 
+        function clearExportCart() {
+            exportCart = [];
+            renderExportCart();
+            renderExportDevicePicker();
+            showToast('Đã xóa toàn bộ giỏ xuất show.', 'info');
+        }
+
         function fmtDateVN(v) {
             const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
             return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v || '');
+        }
+
+        function fmtDateTimeVN(v) {
+            const s = String(v || '').trim();
+            let m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+            if (m) return `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}`;
+            return fmtDateVN(s);
         }
 
         let editVoucherDraft = null;
@@ -2250,7 +2576,7 @@ function writeLogs_(ss, list) {
             const staffOpts = cur => {
                 const names = appState.staff.map(st => st.name);
                 const extra = cur && !names.includes(cur) ? `<option value="${cur}" selected>${cur}</option>` : '';
-                return extra + appState.staff.map(st => `<option value="${st.name}" ${st.name === cur ? 'selected' : ''}>${st.name} (${st.role})</option>`).join('');
+                return extra + appState.staff.map(st => `<option value="${st.name}" ${st.name === cur ? 'selected' : ''}>${st.name} (${st.role})</option>`).join('') + `<option value="Người nhận khác (nhập tên)" ${cur === 'Người nhận khác (nhập tên)' ? 'selected' : ''}>Người nhận khác (nhập tên)</option>`;
             };
             const inp = 'w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white';
             document.getElementById('editVoucherTitle').textContent = `Sửa phiếu ${show.code}`;
@@ -2336,7 +2662,29 @@ function writeLogs_(ss, list) {
             if (!['Đang đi show', 'Trả thiếu / Còn nợ đồ'].includes(show.status)) return denyToast('Phiếu đã trả đủ hoặc đã đóng, không thể sửa.');
             const v = id => (document.getElementById(id)?.value || '').trim();
             const name = v('evName'), client = v('evClient');
-            const outDate = v('evOut') || show.outDate, returnDate = v('evReturn') || show.returnDate;
+            // Chuẩn hoá ngày về "yyyy-MM-dd" giờ +7 trước khi so sánh / lưu,
+            // tránh lưu nguyên chuỗi ISO lệch múi ("...T17:00:00.000Z") vào phiếu và nhật ký
+            const normDay = val => {
+                const s = String(val || '').trim();
+                if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+                if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(s)) {
+                    const [d, m, y] = s.split(/\//);
+                    return `${y.trim().split(/\s+/)[0]}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+                }
+                if (s) {
+                    const d = new Date(s);
+                    if (!isNaN(d)) {
+                        const vn = new Date(d.toLocaleString('en-US', { timeZone: APP_TZ }));
+                        if (!isNaN(vn)) {
+                            const p = n => String(n).padStart(2, '0');
+                            return `${vn.getFullYear()}-${p(vn.getMonth() + 1)}-${p(vn.getDate())}`;
+                        }
+                    }
+                }
+                return s;
+            };
+            const outDate = normDay(v('evOut')) || normDay(show.outDate);
+            const returnDate = normDay(v('evReturn')) || normDay(show.returnDate);
             if (!name || !client) return denyToast('Vui lòng nhập Tên show và Khách hàng!');
             if (returnDate < outDate) return denyToast('Ngày trả dự kiến không được trước ngày xuất kho!');
             if (draft.items.length === 0) return denyToast('Phiếu phải còn ít nhất 1 thiết bị. Nếu phiếu bị trùng, Quản lý dùng nút Xóa.');
@@ -2496,7 +2844,7 @@ function writeLogs_(ss, list) {
                     </div>
                     <div class="text-right text-[11px]">
                         <div>Số phiếu: <strong class="font-mono text-sm">${show.code}</strong></div>
-                        <div>Ngày lập: ${show.updatedAt || ''}</div>
+                        <div>Ngày lập: ${fmtDateTimeVN(show.updatedAt)}</div>
                     </div>
                 </div>
                 <div class="text-center py-1">
@@ -2729,6 +3077,41 @@ function writeLogs_(ss, list) {
             return { out, returned, transferred, remaining, complete, label, itemsFull, itemCount: items.length, short: `${label} ${returned + transferred}/${out}` };
         }
 
+        // Phân loại phiếu show cho bộ lọc Nhập Trả Show
+        // all: tất cả • pending: chưa trả xong • complete: đã trả đủ (về kho, có thể chuyển show khác) • transferred: mọi món của phiếu đều chuyển show khác
+        function showReturnCategory(show) {
+            const closed = show.status === 'Đã đóng - có mất hàng';
+            const p = getShowReturnProgress(show);
+            if (p.complete && p.returned === 0 && p.transferred > 0) return 'transferred';
+            if (closed) return 'complete';
+            if (p.complete) return 'complete';
+            if (p.returned + p.transferred === 0) return 'pending';
+            return 'pending';
+        }
+
+        function renderImportShowFilterBar() {
+            const bar = document.getElementById('importShowFilterBar');
+            if (!bar) return;
+            const cats = [
+                { key: 'all', label: 'Tất cả' },
+                { key: 'pending', label: 'Chưa trả' },
+                { key: 'complete', label: 'Đã trả đủ' },
+                { key: 'transferred', label: 'Chuyển show khác' }
+            ];
+            const counts = { all: appState.showTickets.length, pending: 0, complete: 0, transferred: 0 };
+            appState.showTickets.forEach(s => { counts[showReturnCategory(s)]++; });
+            bar.innerHTML = cats.map(c => `
+                <button type="button" onclick="setImportShowFilter('${c.key}')" class="px-1 py-1.5 rounded-xl border text-[10px] font-bold transition ${importShowFilter === c.key ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-slate-900 border-slate-700 text-slate-300'}">
+                    ${c.label}<span class="font-mono ml-1 opacity-80">(${counts[c.key]})</span>
+                </button>
+            `).join('');
+        }
+
+        function setImportShowFilter(key) {
+            importShowFilter = key;
+            renderImportShowSelect();
+        }
+
         function showReturnProgressHtml(show) {
             const p = getShowReturnProgress(show);
             const done = p.returned + p.transferred;
@@ -2752,12 +3135,30 @@ function writeLogs_(ss, list) {
         function renderImportShowSelect() {
             const sel = document.getElementById('importShowSelect');
             if (!sel) return;
-            const pendingShows = [
-                ...appState.showTickets.filter(s => !['Đã trả đủ', 'Đã đóng - có mất hàng'].includes(s.status)),
-                ...appState.showTickets.filter(s => s.status === 'Đã trả đủ').slice(0, 10)
-            ];
+            renderImportShowFilterBar();
+            let pool = appState.showTickets.slice();
+            if (importShowFilter === 'pending') {
+                pool = pool.filter(s => !['Đã trả đủ', 'Đã đóng - có mất hàng'].includes(s.status));
+            } else if (importShowFilter === 'complete') {
+                pool = pool.filter(s => ['Đã trả đủ', 'Đã đóng - có mất hàng'].includes(s.status));
+            } else if (importShowFilter === 'transferred') {
+                pool = pool.filter(s => showReturnCategory(s) === 'transferred');
+            } else {
+                // Tất cả: ưu tiên phiếu đang chờ trả lên đầu, phiếu đã xong nằm dưới
+                pool = [
+                    ...appState.showTickets.filter(s => !['Đã trả đủ', 'Đã đóng - có mất hàng'].includes(s.status)),
+                    ...appState.showTickets.filter(s => ['Đã trả đủ', 'Đã đóng - có mất hàng'].includes(s.status)).slice(0, 10)
+                ];
+            }
+            const pendingShows = pool;
             if (pendingShows.length === 0) {
-                sel.innerHTML = `<option value="">-- Không có phiếu show nào đang chờ trả --</option>`;
+                const emptyMsg = {
+                    all: '-- Không có phiếu show nào đang chờ trả --',
+                    pending: '-- Không có phiếu nào chưa trả --',
+                    complete: '-- Chưa có phiếu nào đã trả đủ --',
+                    transferred: '-- Chưa có phiếu nào chuyển hết sang show khác --'
+                }[importShowFilter] || '-- Không có phiếu show nào --';
+                sel.innerHTML = `<option value="">${emptyMsg}</option>`;
                 document.getElementById('importShowMeta').innerHTML = `<span class="text-slate-400">Tất cả các show đã thu hồi đủ thiết bị về kho.</span>`;
                 document.getElementById('importItemsContainer').innerHTML = '';
                 document.getElementById('importSubmitBox').classList.add('hidden');
@@ -2783,7 +3184,13 @@ function writeLogs_(ss, list) {
 
             metaEl.innerHTML = `
                 <div><strong>Sự kiện:</strong> ${show.name} (${show.client})</div>
-                <div class="mt-0.5 text-slate-400">Xuất ngày: ${show.outDate} • Người nhận: ${show.receiver || show.manager} • Trạng thái: <span class="text-amber-300 font-semibold">${show.status}</span></div>${showReturnProgressHtml(show)}
+                <div class="mt-0.5 text-slate-400">Xuất ngày: ${fmtDateVN(show.outDate)} • Người nhận: ${show.receiver || show.manager || '—'} • Trạng thái: <span class="text-amber-300 font-semibold">${show.status}</span></div>
+                ${show.returnedAtFull ? `<div class="mt-0.5 text-emerald-300">✓ Nhập kho lúc: <strong>${normalizeStampToVN(show.returnedAtFull)}</strong></div>` : ''}${showReturnProgressHtml(show)}
+                ${can('return') ? `
+                    <div class="mt-2 pt-2 border-t border-slate-800 flex justify-end">
+                        <button type="button" onclick="fillAllImportGood()" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold text-[10px]">Điền nhanh: Về tốt tất cả</button>
+                    </div>
+                ` : ''}
             `;
 
             let hasRemaining = false;
@@ -2880,6 +3287,30 @@ function writeLogs_(ss, list) {
             dmgEl.value = vals.dmg;
             if (transEl) transEl.value = vals.trans;
             missEl.value = Math.max(0, remaining - vals.good - vals.dmg - vals.trans);
+        }
+
+        function fillAllImportGood() {
+            if (!can('return')) return denyToast('Chỉ Quản lý hoặc Thủ kho mới được xác nhận thu hồi!');
+            const code = document.getElementById('importShowSelect')?.value;
+            const show = appState.showTickets.find(s => s.code === code);
+            if (!show) return;
+            (show.items || []).forEach(item => {
+                const tx = appState.txDetails.find(t => t.showCode === show.code && t.deviceCode === item.code);
+                const alreadyReturned = tx
+                    ? (Number(tx.qtyGood || 0) + Number(tx.qtyDamaged || 0))
+                    : Number(item.returnedQty || 0);
+                const remaining = Math.max(0, Number(item.qty || 0) - alreadyReturned - Number(item.transferredQty || 0));
+                if (remaining <= 0) return;
+                const goodEl = document.getElementById(`retGood-${item.code}`);
+                const dmgEl = document.getElementById(`retDmg-${item.code}`);
+                const transEl = document.getElementById(`retTrans-${item.code}`);
+                if (goodEl) { goodEl.value = remaining; goodEl.disabled = false; }
+                if (dmgEl) dmgEl.value = 0;
+                if (transEl) transEl.value = 0;
+                const missEl = document.getElementById(`retMiss-${item.code}`);
+                if (missEl) missEl.value = 0;
+            });
+            showToast('Đã điền nhanh: Về tốt 100% toàn bộ thiết bị.', 'info');
         }
 
         function toggleImportDetails() {
@@ -3048,7 +3479,7 @@ function writeLogs_(ss, list) {
                             status: 'Chờ sửa chữa',
                             cost: 0,
                             handler: currentUser ? currentUser.name : '',
-                            reportedDate: todayIso(),
+                            reportedDate: nowFormatted(),
                             doneDate: '',
                             note: show.code,
                             updatedAt: stamp
@@ -3060,6 +3491,8 @@ function writeLogs_(ss, list) {
 
                 show.actualReturnDate = todayIso();
                 show.status = totalStillMissing === 0 ? 'Đã trả đủ' : 'Trả thiếu / Còn nợ đồ';
+                // Ghi mốc nhập kho: khi phiếu vừa chuyển sang "Đã trả đủ" thì lưu thời điểm chính xác
+                if (show.status === 'Đã trả đủ' && !show.returnedAtFull) show.returnedAtFull = stamp;
                 show.updatedAt = stamp;
 
                 const logEntry = addAuditLog('NHẬP TRẢ SHOW', show.code, `Thu hồi show "${show.name}" (${show.status}${totalDamagedCount > 0 ? `, phát sinh ${totalDamagedCount} thiết bị hỏng` : ''}).`);
@@ -3125,6 +3558,7 @@ function writeLogs_(ss, list) {
             });
             show.status = 'Đã đóng - có mất hàng';
             show.actualReturnDate = todayIso();
+            if (!show.returnedAtFull) show.returnedAtFull = stamp;
             show.updatedAt = stamp;
             show.note = (show.note ? show.note + ' | ' : '') + `Ghi nhận mất: ${lostText}${reason ? ' (' + reason + ')' : ''}`;
             const logEntry = addAuditLog('GHI NHẬN MẤT HÀNG', show.code, `Mất tại show "${show.name}" (KH: ${show.client}, người nhận: ${show.receiver || show.manager}): ${lostText}${reason ? ' • Lý do: ' + reason : ''}.`);
@@ -3177,7 +3611,7 @@ function writeLogs_(ss, list) {
                         ${list.map(l => `<div class="text-[11px] p-2 rounded-lg bg-slate-950/70 border border-slate-800">
                             <div><span class="font-mono font-bold text-amber-300">${l.showCode}</span> ${l.showName} <span class="text-slate-400">(${l.client})</span></div>
                             <div><span class="font-mono text-sky-300">${l.deviceCode}</span> ${l.deviceName}: <strong class="text-rose-300">mất ${l.qty} ${l.unit}</strong></div>
-                            <div class="text-slate-400">Người nhận: ${l.receiver}${l.date ? ' • ' + l.date : ''}${l.by ? ' • Xác nhận: ' + l.by : ''}${l.reason ? ' • ' + l.reason : ''}</div>
+                            <div class="text-slate-400">Người nhận: ${l.receiver}${l.date ? ' • ' + fmtDateTimeVN(l.date) : ''}${l.by ? ' • Xác nhận: ' + l.by : ''}${l.reason ? ' • ' + l.reason : ''}</div>
                         </div>`).join('')}
                     </div>
                     <div class="text-[11px] text-slate-300 border-t border-slate-800 pt-1.5">Tổng mất theo thiết bị: ${Object.entries(byDev).map(([c, v]) => `<span class="font-mono text-sky-300">${c}</span> ${v.qty} ${v.unit}`).join(' • ')}</div>
@@ -3193,60 +3627,92 @@ function writeLogs_(ss, list) {
             }
             listEl.innerHTML = appState.repairTickets.map(r => {
                 const done = r.status === 'Đã sửa xong' || r.status === 'Đã thanh lý';
+                const pathLabel = REPAIR_PATHS_[r.repairPath] || null;
+                const pathChip = pathLabel ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${r.repairPath === 'inhouse' ? 'bg-sky-500/20 text-sky-300' : 'bg-purple-500/20 text-purple-300'} ml-1">${pathLabel}</span>` : '';
+                const canDecide = !done && can('repairDecision');
+                const repUnit = repairUnitFor(r);
                 return `
                     <div class="p-3 rounded-2xl bg-slate-850 border ${done ? 'border-emerald-500/30' : 'border-rose-500/40'} space-y-1.5 text-xs">
                         <div class="flex items-center justify-between">
                             <span class="font-mono font-bold ${done ? 'text-emerald-400' : 'text-rose-400'}">${r.ticketCode} • ${r.deviceCode}</span>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${done ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${r.status}</span>
+                            <span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${done ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${r.status}</span>${pathChip}</span>
                         </div>
-                        <div class="font-bold text-white">${r.deviceName} <span class="text-rose-300">(SL hỏng: ${r.qty})</span></div>
+                        <div class="font-bold text-white">${r.deviceName} <span class="text-rose-300">(SL hỏng: ${r.qty}${repUnit ? ' ' + repUnit : ''})</span></div>
                         <div class="text-[11px] text-slate-300">${r.issue}</div>
+                        ${r.splitFromTicket ? `<div class="text-[10px] text-purple-300">Tách từ phiếu: ${r.splitFromTicket}</div>` : ''}
+                        ${r.repairDecisionNote ? `<div class="text-[10px] text-slate-400">Quyết định: ${r.repairDecisionNote}</div>` : ''}
+                        ${done && (r.fixedQty !== undefined || r.deadQty !== undefined) ? `<div class="text-[10px] text-slate-300">Sửa được: <strong class="text-emerald-300">${Number(r.fixedQty || 0)}${repUnit ? ' ' + repUnit : ''}</strong> • Không sửa được: <strong class="text-rose-300">${Number(r.deadQty || 0)}${repUnit ? ' ' + repUnit : ''}</strong></div>` : ''}
+                        ${Number(r.cost || 0) > 0 ? `<div class="text-[10px] text-amber-300 font-mono">Chi phí sửa: ${Number(r.cost).toLocaleString('vi-VN')} đ</div>` : ''}
+                        ${r.note && !(r.note.startsWith('data:image') || r.note.startsWith('http')) ? `<div class="text-[10px] text-emerald-300">Kết quả xử lý: ${r.note}</div>` : ''}
                         <div class="flex items-center justify-between text-[10px] text-slate-400 pt-1">
-                            <span>Báo ngày: ${r.reportedDate} • Mức độ: ${r.severity}</span>
-                            ${!done ? `${can('repair') ? `<button type="button" onclick="completeRepairTicket('${r.ticketCode}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Hoàn tất sửa</button>` : ''}${isManagerRole() ? `<button type="button" onclick="disposeRepairTicket('${r.ticketCode}')" class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 font-bold ml-1">Thanh lý</button>` : ''}` : `<span>Xong: ${r.doneDate || ''}</span>`}
+                            <span>Báo ngày: ${fmtDateTimeVN(r.reportedDate)} • Mức độ: ${r.severity}</span>
+                            <span class="flex items-center gap-1">
+                            ${!done ? `${can(repairCompletePermFor(r)) ? `<button type="button" onclick="openCompleteRepairModal('${r.ticketCode}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Hoàn tất sửa</button>` : ''}${canDecide ? `<button type="button" onclick="openRepairDecisionModal('${r.ticketCode}')" class="px-2.5 py-1 rounded-lg ${r.repairPath ? 'bg-sky-700 hover:bg-sky-600' : 'bg-slate-700 hover:bg-slate-600'} text-sky-200 font-bold${can(repairCompletePermFor(r)) ? ' ml-1' : ''}">Quyết định</button>` : ''}${isManagerRole() ? `<button type="button" onclick="disposeRepairTicket('${r.ticketCode}')" class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 font-bold ml-1">Thanh lý</button>` : ''}` : `<span>Xong: ${fmtDateTimeVN(r.doneDate)}</span>`}
+                            </span>
                         </div>
                     </div>
                 `;
             }).join('');
         }
 
-        function completeRepairTicket(ticketCode) {
-            if (!can('repair')) return denyToast('Chỉ Quản lý hoặc Bảo trì mới được bấm Hoàn tất sửa!');
-            const rep = appState.repairTickets.find(r => r.ticketCode === ticketCode);
-            if (!rep || rep.status === 'Đã sửa xong') return;
+        const REPAIR_PATHS_ = { inhouse: 'Sửa tại kho', outsourced: 'Gửi đi sửa' };
+
+        // Đơn vị tính của thiết bị trên phiếu (theo danh mục thiết bị; r.unit nếu thiết bị đã xóa)
+        function repairUnitFor(r) {
+            if (!r) return '';
+            if (r.unit) return String(r.unit).trim();
+            const dev = appState.devices.find(d => d.code === r.deviceCode);
+            return dev ? String(dev.unit || '').trim() : '';
+        }
+
+        // Quyền hoàn tất sửa theo hướng sửa: Gửi đi sửa -> Quản lý / Thủ kho; còn lại -> Quản lý / Bảo trì
+        function repairCompletePermFor(r) {
+            return (r && r.repairPath === 'outsourced') ? 'repairOut' : 'repair';
+        }
+
+        function openRepairDecisionModal(ticketCode) {
+            if (!can('repairDecision')) return denyToast('Chỉ Quản lý hoặc Thủ kho mới được quyết định hướng sửa!');
+            const r = appState.repairTickets.find(x => x.ticketCode === ticketCode);
+            if (!r || r.status === 'Đã sửa xong' || r.status === 'Đã thanh lý') return;
+            document.getElementById('repairDecisionTicket').value = r.ticketCode;
+            document.getElementById('repairDecisionSummary').innerHTML = `<b>${r.ticketCode}</b> • ${r.deviceCode} - ${r.deviceName} (SL: ${r.qty})<br><span class="text-[11px] text-rose-300">Lỗi: ${r.issue}</span>`;
+            const sel = document.getElementById('repairDecisionPath');
+            sel.value = REPAIR_PATHS_[r.repairPath] ? r.repairPath : 'inhouse';
+            document.getElementById('repairDecisionNote').value = r.repairDecisionNote || '';
+            document.getElementById('repairDecisionModal').classList.remove('hidden');
+        }
+
+        function closeRepairDecisionModal() {
+            document.getElementById('repairDecisionModal').classList.add('hidden');
+        }
+
+        function confirmRepairDecision() {
+            if (!can('repairDecision')) return denyToast('Chỉ Quản lý hoặc Thủ kho mới được quyết định hướng sửa!');
+            const ticketCode = document.getElementById('repairDecisionTicket')?.value;
+            const r = appState.repairTickets.find(x => x.ticketCode === ticketCode);
+            if (!r || r.status === 'Đã sửa xong' || r.status === 'Đã thanh lý') return;
+            const path = document.getElementById('repairDecisionPath')?.value || 'inhouse';
+            if (!REPAIR_PATHS_[path]) {
+                showToast('Vui lòng chọn hướng sửa hợp lệ!', 'error');
+                playFeedbackSound('error');
+                return;
+            }
+            const note = (document.getElementById('repairDecisionNote')?.value || '').trim();
 
             const stamp = nowFormatted();
-            rep.status = 'Đã sửa xong';
-            rep.doneDate = todayIso();
-            rep.handler = currentUser ? currentUser.name : rep.handler;
-            rep.updatedAt = stamp;
+            r.repairPath = path;
+            r.repairDecisionNote = note;
+            r.repairDecisionBy = currentUser ? currentUser.name : '';
+            r.repairDecisionDate = stamp;
+            r.updatedAt = stamp;
 
-            const dev = appState.devices.find(d => d.code === rep.deviceCode);
-            if (dev) {
-                const restored = Math.min(Number(dev.damaged || 0), Number(rep.qty || 0));
-                dev.damaged = Math.max(0, Number(dev.damaged || 0) - restored);
-                const maxAllowed = Math.max(0, Number(dev.total || 0) - Number(dev.outShow || 0) - dev.damaged);
-                dev.inStock = Math.min(maxAllowed, Number(dev.inStock || 0) + restored);
-                dev.updatedAt = stamp;
-            }
-
-            const logEntry = addAuditLog('HOÀN TẤT SỬA CHỮA', ticketCode, `Đã sửa xong ${rep.qty} ${rep.deviceName} (${rep.deviceCode}) và đưa lại kho sẵn sàng.`);
-            enqueueAtomicOp('COMPLETE_REPAIR', {
-                deltas: [{
-                    code: rep.deviceCode,
-                    deltaDamaged: -Number(rep.qty || 0),
-                    deltaInStock: Number(rep.qty || 0),
-                    deltaOutShow: 0,
-                    deltaTotal: 0
-                }],
-                repairs: [{ ...rep }],
-                log: logEntry
-            });
+            const logEntry = addAuditLog('QUYẾT ĐỊNH HƯỚNG SỬA', r.ticketCode, `${REPAIR_PATHS_[path]} - ${r.qty} x ${r.deviceCode} (${r.deviceName})${note ? ': ' + note : ''}`);
+            enqueueAtomicOp('SET_REPAIR_DECISION', { repairs: [{ ...r }], log: logEntry });
             saveStateToStorage();
+            closeRepairDecisionModal();
             playFeedbackSound('success');
-            showToast(`Đã hoàn tất sửa chữa ${ticketCode}!`, 'success');
+            showToast(`Đã cập nhật hướng sửa ${r.ticketCode}: ${REPAIR_PATHS_[path]}`, 'info');
             renderRepairTickets();
-            renderDashboard();
         }
 
         function disposeRepairTicket(ticketCode) {
@@ -3259,7 +3725,7 @@ function writeLogs_(ss, list) {
             if (!confirm(`Thanh lý ${rep.qty} ${rep.deviceName}? Số lượng này sẽ bị trừ khỏi tổng tài sản.`)) return;
             const stamp = nowFormatted();
             rep.status = 'Đã thanh lý';
-            rep.doneDate = todayIso();
+            rep.doneDate = stamp;
             rep.handler = currentUser.name;
             rep.updatedAt = stamp;
             let removed = 0;
@@ -3283,8 +3749,27 @@ function writeLogs_(ss, list) {
             renderDashboard();
         }
 
+        function openNewDamageModalKeepSplit() {
+            if (!can('reportDamage') && !pendingSplitFromTicket) return denyToast('Chức vụ của bạn không được lập phiếu báo hỏng!');
+            const sel = document.getElementById('dmgDeviceSelect');
+            if (sel) {
+                sel.innerHTML = appState.devices
+                    .filter(d => Number(d.inStock || 0) > 0 || (pendingSplitFromTicket && d.code === pendingSplitFromTicket.deviceCode))
+                    .map(d => `<option value="${d.code}">${d.code} - ${d.name} (Sẵn sàng: ${d.inStock})</option>`).join('');
+            }
+            document.getElementById('dmgQty').value = 1;
+            document.getElementById('dmgQty').readOnly = false;
+            document.getElementById('dmgIssue').value = '';
+            document.getElementById('dmgSplitBanner').classList.add('hidden');
+            const btn = document.querySelector('#newDamageModal button[onclick="submitNewDamageTicket()"]');
+            if (btn) btn.textContent = 'TẠO PHIẾU BÁO HỎNG & TRỪ KHO SẴN SÀNG';
+            damagePhoto = '';
+            document.getElementById('newDamageModal').classList.remove('hidden');
+        }
+
         function openNewDamageModal() {
             if (!can('reportDamage')) return denyToast('Chức vụ của bạn không được lập phiếu báo hỏng!');
+            pendingSplitFromTicket = null;
             const sel = document.getElementById('dmgDeviceSelect');
             if (sel) {
                 sel.innerHTML = appState.devices
@@ -3292,17 +3777,24 @@ function writeLogs_(ss, list) {
                     .map(d => `<option value="${d.code}">${d.code} - ${d.name} (Sẵn sàng: ${d.inStock})</option>`).join('');
             }
             document.getElementById('dmgQty').value = 1;
+            document.getElementById('dmgQty').readOnly = false;
             document.getElementById('dmgIssue').value = '';
+            document.getElementById('dmgSplitBanner').classList.add('hidden');
+            const btn = document.querySelector('#newDamageModal button[onclick="submitNewDamageTicket()"]');
+            if (btn) btn.textContent = 'TẠO PHIẾU BÁO HỎNG & TRỪ KHO SẴN SÀNG';
             damagePhoto = '';
             document.getElementById('newDamageModal').classList.remove('hidden');
         }
 
         function closeNewDamageModal() {
             document.getElementById('newDamageModal').classList.add('hidden');
+            pendingSplitFromTicket = null;
         }
 
         function submitNewDamageTicket() {
-            if (!can('reportDamage')) return denyToast('Chức vụ của bạn không được lập phiếu báo hỏng!');
+            const split = pendingSplitFromTicket;
+            if (split && !can(repairCompletePermFor({ repairPath: split.repairPath }))) return denyToast('Bạn không có quyền tách phiếu từ phiếu sửa này!');
+            if (!split && !can('reportDamage')) return denyToast('Chức vụ của bạn không được lập phiếu báo hỏng!');
             const devCode = document.getElementById('dmgDeviceSelect')?.value;
             const qty = Math.max(1, parseInt(document.getElementById('dmgQty')?.value, 10) || 1);
             const severity = document.getElementById('dmgSeverity')?.value || 'Trung bình';
@@ -3314,16 +3806,18 @@ function writeLogs_(ss, list) {
                 playFeedbackSound('error');
                 return;
             }
-            if (qty > Number(dev.inStock || 0)) {
-                showToast(`Số lượng hỏng không được vượt quá tồn sẵn sàng (${dev.inStock})!`, 'error');
+            if (!split && qty > Number(dev.inStock || 0)) {
+                showToast(`Số lượng hỏng không được vượt quá tồn sẵn sàng (${dev.inStock}${dev.unit ? ' ' + dev.unit : ''})!`, 'error');
                 playFeedbackSound('error');
                 return;
             }
 
             const stamp = nowFormatted();
-            dev.inStock = Math.max(0, Number(dev.inStock || 0) - qty);
-            dev.damaged = Number(dev.damaged || 0) + qty;
-            dev.updatedAt = stamp;
+            if (!split) {
+                dev.inStock = Math.max(0, Number(dev.inStock || 0) - qty);
+                dev.damaged = Number(dev.damaged || 0) + qty;
+                dev.updatedAt = stamp;
+            }
 
             const ticketCode = `ERR-${Date.now().toString().slice(-5)}`;
             const rep = {
@@ -3338,16 +3832,31 @@ function writeLogs_(ss, list) {
                 status: 'Chờ sửa chữa',
                 cost: 0,
                 handler: currentUser ? currentUser.name : '',
-                reportedDate: todayIso(),
+                reportedDate: nowFormatted(),
                 doneDate: '',
-                note: 'Báo hỏng tại kho' + (damagePhoto ? ` | Ảnh: ${damagePhoto}` : ''),
+                note: split
+                    ? `Kế thừa từ phiếu ${split.ticketCode} (phần không sửa được)${damagePhoto ? ` | Ảnh: ${damagePhoto}` : ''}`
+                    : 'Báo hỏng tại kho' + (damagePhoto ? ` | Ảnh: ${damagePhoto}` : ''),
+                splitFromTicket: split ? split.ticketCode : '',
+                repairPath: split ? (split.repairPath || '') : '',
+                repairDecisionNote: split ? `Tách ${qty} không sửa được từ ${split.ticketCode}` : '',
+                repairDecisionBy: split ? (currentUser ? currentUser.name : '') : '',
+                repairDecisionDate: split ? stamp : '',
                 updatedAt: stamp
             };
             appState.repairTickets.unshift(rep);
 
-            const logEntry = addAuditLog('BÁO HỎNG TẠI KHO', ticketCode, `Báo hỏng ${qty} ${dev.name} (${dev.code}): ${issue}`);
-            enqueueAtomicOp('NEW_DAMAGE', {
-                deltas: [{
+            const logEntry = addAuditLog(split ? 'TÁCH PHIẾU HỎNG KHÔNG SỬA ĐƯỢC' : 'BÁO HỎNG TẠI KHO', ticketCode, split
+                ? `Tách ${qty} ${dev.name} (${dev.code}) không sửa được từ phiếu ${split.ticketCode}: ${issue}`
+                : `Báo hỏng ${qty} ${dev.name} (${dev.code}): ${issue}`);
+            enqueueAtomicOp(split ? 'SPLIT_DAMAGE_TICKET' : 'NEW_DAMAGE', {
+                deltas: split ? [{
+                    code: dev.code,
+                    deltaInStock: 0,
+                    deltaDamaged: 0,
+                    deltaOutShow: 0,
+                    deltaTotal: 0
+                }] : [{
                     code: dev.code,
                     deltaInStock: -qty,
                     deltaDamaged: qty,
@@ -3358,9 +3867,13 @@ function writeLogs_(ss, list) {
                 log: logEntry
             });
             saveStateToStorage();
+            const splitInfo = split;
             closeNewDamageModal();
+            pendingSplitFromTicket = null;
             playFeedbackSound('success');
-            showToast(`Đã lập phiếu báo hỏng ${ticketCode}!`, 'warning');
+            showToast(splitInfo
+                ? `Đã tách ${qty} không sửa được thành phiếu mới ${ticketCode} (kế thừa từ ${splitInfo.ticketCode})!`
+                : `Đã lập phiếu báo hỏng ${ticketCode}!`, 'warning');
             renderRepairTickets();
             renderDashboard();
         }
@@ -3456,7 +3969,7 @@ function writeLogs_(ss, list) {
                     ${pending.slice(0, 30).map(a => `
                         <div class="p-2 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] space-y-1">
                             <div><span class="font-mono font-bold text-purple-300">${a.deviceCode}</span> ${a.deviceName}</div>
-                            <div class="text-slate-400">${a.zone} • Người đếm: ${a.counter} • Hệ thống ${a.sysQty} → Thực tế ${a.actualQty} (<strong class="${a.diff > 0 ? 'text-emerald-400' : 'text-rose-400'}">${a.diff > 0 ? '+' + a.diff : a.diff}</strong>)</div>
+                            <div class="text-slate-400">${a.zone} • Ngày: ${fmtDateTimeVN(a.date)} • Người đếm: ${a.counter} • Hệ thống ${a.sysQty} → Thực tế ${a.actualQty} (<strong class="${a.diff > 0 ? 'text-emerald-400' : 'text-rose-400'}">${a.diff > 0 ? '+' + a.diff : a.diff}</strong>)</div>
                             ${isManagerRole() ? `<div class="flex gap-1.5">
                                 <button type="button" onclick="reviewAuditRecord('${a.id}', true)" class="flex-1 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">Duyệt</button>
                                 <button type="button" onclick="reviewAuditRecord('${a.id}', false)" class="flex-1 py-1.5 rounded-lg bg-slate-800 border border-rose-500/40 text-rose-300 font-bold">Từ chối</button>
@@ -3641,7 +4154,7 @@ function writeLogs_(ss, list) {
                 return `
                     <div class="p-3 rounded-2xl bg-slate-850 border ${isLow ? 'border-amber-500/40' : 'border-slate-800'} space-y-2 text-xs">
                         <div class="flex items-start justify-between gap-2">
-                            <div class="min-w-0">
+                            <div class="min-w-0 cursor-pointer active:scale-[0.99] transition" onclick="openDeviceDetailModal('${d.code}')" title="Xem chi tiết / QR ${d.code}">
                                 <div class="flex items-center gap-1.5">
                                     <span class="font-mono font-bold text-sky-400">${d.code}</span>
                                     <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${d.category}</span>
@@ -3664,19 +4177,544 @@ function writeLogs_(ss, list) {
                                 <div class="text-[9px] text-emerald-400 font-sans">Tại kho</div>
                                 <div class="font-bold text-emerald-300">${d.inStock}</div>
                             </div>
-                            <div class="bg-amber-950/40 border border-amber-500/20 rounded-lg p-1.5">
+                            <button type="button" ${Number(d.outShow || 0) > 0 ? `onclick="showDeviceOutShows('${d.code}')"` : ''} class="bg-amber-950/40 border border-amber-500/20 rounded-lg p-1.5 ${Number(d.outShow || 0) > 0 ? 'active:scale-95 transition cursor-pointer hover:border-amber-500/50' : ''}">
                                 <div class="text-[9px] text-amber-400 font-sans">Đi show</div>
                                 <div class="font-bold text-amber-300">${d.outShow}</div>
-                            </div>
-                            <div class="bg-rose-950/40 border border-rose-500/20 rounded-lg p-1.5">
+                            </button>
+                            <button type="button" ${Number(d.damaged || 0) > 0 ? `onclick="showDeviceDamageDetails('${d.code}')"` : ''} class="bg-rose-950/40 border border-rose-500/20 rounded-lg p-1.5 ${Number(d.damaged || 0) > 0 ? 'active:scale-95 transition cursor-pointer hover:border-rose-500/50' : ''}">
                                 <div class="text-[9px] text-rose-400 font-sans">Hỏng</div>
                                 <div class="font-bold text-rose-300">${d.damaged}</div>
-                            </div>
+                            </button>
                         </div>
                     </div>
                 `;
             }).join('');
             lucide.createIcons();
+        }
+
+        function showDeviceOutShows(code) {
+            const dev = appState.devices.find(d => d.code === code);
+            if (!dev || Number(dev.outShow || 0) <= 0) return;
+            const rows = [];
+            (appState.showTickets || []).forEach(show => {
+                if (['Đã trả đủ', 'Đã đóng - có mất hàng'].includes(show.status)) return;
+                (show.items || []).forEach(item => {
+                    if (item.code !== code) return;
+                    const tx = appState.txDetails.find(t => t.showCode === show.code && t.deviceCode === item.code);
+                    const returned = tx ? (Number(tx.qtyGood || 0) + Number(tx.qtyDamaged || 0)) : Number(item.returnedQty || 0);
+                    const remaining = Math.max(0, Number(item.qty || 0) - returned - Number(item.transferredQty || 0));
+                    if (remaining <= 0) return;
+                    rows.push({
+                        code: show.code,
+                        name: show.name,
+                        client: show.client,
+                        receiver: show.receiver || show.manager || '',
+                        outDate: show.outDate,
+                        returnDate: show.returnDate,
+                        remaining,
+                        unit: item.unit || dev.unit || ''
+                    });
+                });
+            });
+            const body = rows.length === 0
+                ? `<div class="text-slate-300 text-xs py-4 text-center">Không tìm thấy phiếu show nào đang giữ số lượng này của ${code}.</div>`
+                : rows.map(r => `
+                    <div class="p-2.5 rounded-xl bg-slate-950/80 border border-amber-500/30 text-xs space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-mono font-bold text-amber-400">${r.code}</span>
+                            <span class="font-bold text-amber-200 shrink-0">${r.remaining} ${r.unit}</span>
+                        </div>
+                        <div class="font-bold text-white truncate">${r.name}</div>
+                        <div class="text-[11px] text-slate-400">KH: ${r.client} • Nhận: ${r.receiver}</div>
+                        <div class="text-[10px] text-slate-400">Xuất: ${fmtDateVN(r.outDate)} • Trả dự kiến: ${fmtDateVN(r.returnDate)}</div>
+                    </div>`).join('');
+            openInfoModal(`Đang đi show: ${dev.code} - ${dev.name}`, body, `Tổng đi show: ${dev.outShow} ${dev.unit || ''}`);
+        }
+
+        function showDeviceDamageDetails(code) {
+            const dev = appState.devices.find(d => d.code === code);
+            if (!dev || Number(dev.damaged || 0) <= 0) return;
+            const tickets = (appState.repairTickets || []).filter(r =>
+                r.deviceCode === code && !['Đã sửa xong', 'Đã thanh lý'].includes(r.status)
+            );
+            const body = tickets.length === 0
+                ? `<div class="text-slate-300 text-xs py-4 text-center">Không có phiếu báo hỏng đang mở cho mã này.</div>`
+                : tickets.map(r => {
+                    const done = ['Đã sửa xong', 'Đã thanh lý'].includes(r.status);
+                    return `
+                    <div class="p-2.5 rounded-xl bg-slate-950/80 border border-rose-500/30 text-xs space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-mono font-bold text-rose-400">${r.ticketCode}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${done ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${r.status}</span>
+                        </div>
+                        <div class="font-bold text-white">${r.deviceName} <span class="text-rose-300">(SL hỏng: ${r.qty})</span></div>
+                        <div class="text-[11px] text-slate-300">${r.issue}</div>
+                        <div class="text-[10px] text-slate-400">Mức độ: ${r.severity} • Báo ngày: ${fmtDateTimeVN(r.reportedDate)}${r.handler ? ` • Người xử lý: ${r.handler}` : ''}</div>
+                    </div>`;
+                }).join('');
+            openInfoModal(`Đang hỏng: ${dev.code} - ${dev.name}`, body, `Tổng đang hỏng: ${dev.damaged} ${dev.unit || ''}`);
+        }
+
+        function devicePhotoSrc(photo) {
+            const p = String(photo || '').trim();
+            if (!p) return '';
+            if (p.startsWith('data:')) return p;
+            let m = p.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+            if (m) return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1000`;
+            m = p.match(/drive\.google\.com\/(?:open|uc)\?(?:.*&)?id=([a-zA-Z0-9_-]+)/);
+            if (m) return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1000`;
+            if (p.startsWith('http')) return p;
+            return '';
+        }
+
+        function openDeviceDetailModal(code) {
+            const dev = appState.devices.find(d => d.code === code);
+            if (!dev) return;
+            let modal = document.getElementById('deviceQrModal');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'deviceQrModal';
+                modal.className = 'hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4 no-print';
+                modal.innerHTML = `
+                    <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl text-xs">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                            <h3 id="deviceQrTitle" class="font-bold text-sm text-sky-400 truncate"></h3>
+                            <button type="button" onclick="closeDeviceDetailModal()" class="p-1 rounded-lg bg-slate-800 text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+                        </div>
+                        <div id="deviceQrBody" class="space-y-3"></div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" onclick="printDeviceQrLabel()" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold flex items-center justify-center gap-1.5"><i data-lucide="qr-code" class="w-4 h-4"></i><span>In Tem QR</span></button>
+                            <button type="button" onclick="downloadDeviceQr()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold flex items-center justify-center gap-1.5"><i data-lucide="download" class="w-4 h-4"></i><span>Tải QR</span></button>
+                            <button type="button" onclick="openCameraPhotoModal('device_photo', currentDetailDeviceCode)" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-sky-500/40 text-sky-300 font-bold flex items-center justify-center gap-1.5 ${can('deviceEdit') ? '' : 'opacity-40'}"><i data-lucide="camera" class="w-4 h-4"></i><span>${dev.photo ? 'Ảnh thiết bị ✓' : 'Ảnh thiết bị'}</span></button>
+                            <button type="button" onclick="deleteDeviceCode()" ${can('deviceDelete') ? '' : 'disabled'} class="py-2.5 rounded-xl bg-slate-800 border border-rose-500/40 text-rose-300 font-bold ${can('deviceDelete') ? 'hover:bg-rose-950/60' : 'opacity-40 cursor-not-allowed'}">Xóa mã này</button>
+                            <button type="button" onclick="closeDeviceDetailModal(); openEditDeviceModal(currentDetailDeviceCode)" class="py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold">Sửa thông tin</button>
+                            <button type="button" onclick="closeDeviceDetailModal()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 font-bold">Đóng</button>
+                        </div>
+                        ${!can('deviceDelete') ? '<div class="text-[10px] text-slate-500 text-center">Chỉ Quản lý mới được xóa mã thiết bị.</div>' : ''}
+                    </div>`;
+                document.getElementById('appShell').appendChild(modal);
+            }
+            currentDetailDeviceCode = dev.code;
+            document.getElementById('deviceQrTitle').textContent = `${dev.code} • ${dev.name}`;
+            const minStock = Number(dev.minStock ?? 2);
+            document.getElementById('deviceQrBody').innerHTML = `
+                <div class="flex gap-3 p-3 rounded-2xl bg-slate-950/80 border border-slate-800">
+                    <div id="deviceQrBox" class="bg-white rounded-xl p-2 shrink-0 self-start"></div>
+                    <div class="min-w-0 space-y-1">
+                        <div class="font-mono font-bold text-sky-400 text-sm">${dev.code}</div>
+                        <div class="font-bold text-white text-sm leading-snug">${dev.name}</div>
+                        <div class="text-[11px] text-slate-400 flex items-center gap-1"><i data-lucide="map-pin" class="w-3 h-3"></i><span>${dev.location}</span></div>
+                        <div class="text-[10px] text-slate-400">ĐVT: ${dev.unit} • Định mức: ${minStock}</div>
+                    </div>
+                </div>
+                ${dev.specs ? `<div class="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] text-slate-300"><strong class="text-slate-200">Thông số:</strong> ${dev.specs}</div>` : ''}
+                ${dev.photo ? `
+                    <div class="space-y-1">
+                        <div class="text-[10px] text-slate-400">Hình ảnh thiết bị:</div>
+                        <img src="${devicePhotoSrc(dev.photo)}" alt="Ảnh ${dev.code}" class="w-full max-h-40 object-contain rounded-xl border border-slate-800 bg-slate-950" onerror="this.parentElement.innerHTML='<div class=\\'text-[11px] text-slate-400 text-center py-3 bg-slate-950 border border-slate-800 rounded-xl\\'>Không tải được ảnh trực tiếp — hãy mở Drive bằng mã: ${dev.photo.length > 60 ? dev.photo.slice(0, 60) + '…' : dev.photo}</div>'">
+                    </div>
+                ` : ''}
+                <div class="grid grid-cols-4 gap-1.5 text-center font-mono">
+                    <div class="bg-slate-900 rounded-xl p-2"><div class="text-[9px] text-slate-400 font-sans">Tổng</div><div class="font-bold text-white">${dev.total}</div></div>
+                    <div class="bg-emerald-950/40 border border-emerald-500/20 rounded-xl p-2"><div class="text-[9px] text-emerald-400 font-sans">Sẵn sàng</div><div class="font-bold text-emerald-300">${dev.inStock}</div></div>
+                    <div class="bg-amber-950/40 border border-amber-500/20 rounded-xl p-2"><div class="text-[9px] text-amber-400 font-sans">Đi show</div><div class="font-bold text-amber-300">${dev.outShow}</div></div>
+                    <div class="bg-rose-950/40 border border-rose-500/20 rounded-xl p-2"><div class="text-[9px] text-rose-400 font-sans">Hỏng</div><div class="font-bold text-rose-300">${dev.damaged}</div></div>
+                </div>`;
+            modal.classList.remove('hidden');
+            const qrBox = document.getElementById('deviceQrBox');
+            qrBox.innerHTML = '';
+            try {
+                if (typeof QRCode !== 'undefined') {
+                    new QRCode(qrBox, { text: dev.qr || dev.code, width: 92, height: 92, correctLevel: QRCode.CorrectLevel.M });
+                } else {
+                    qrBox.innerHTML = `<div class="w-[92px] h-[92px] flex items-center justify-center text-[9px] text-slate-500 text-center">QR cần mạng để tải thư viện</div>`;
+                }
+            } catch (_) {
+                qrBox.innerHTML = `<div class="w-[92px] h-[92px] flex items-center justify-center text-[9px] text-slate-500 text-center">Không tạo được QR</div>`;
+            }
+            lucide.createIcons();
+        }
+
+        let currentDetailDeviceCode = '';
+
+        function closeDeviceDetailModal() {
+            const modal = document.getElementById('deviceQrModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function viewDevicePhoto() {
+            const dev = appState.devices.find(d => d.code === currentDetailDeviceCode);
+            if (!dev || !dev.photo) return;
+            const src = devicePhotoSrc(dev.photo);
+            openInfoModal(`Ảnh thiết bị ${dev.code}`, src
+                ? `<img src="${src}" alt="Ảnh ${dev.code}" class="w-full rounded-xl" onerror="this.outerHTML='<div class=\\'text-slate-400 text-xs py-4 text-center\\'>Không tải được ảnh trực tiếp — hãy mở Drive bằng mã: ${dev.photo.length > 80 ? dev.photo.slice(0, 80) + '…' : dev.photo}</div>'">`
+                : `<div class="text-slate-400 text-xs py-4 text-center">Ảnh lưu trên Google Drive — mã: ${dev.photo}</div>`, '');
+        }
+
+        function printDeviceQrLabel() {
+            const dev = appState.devices.find(d => d.code === currentDetailDeviceCode);
+            if (!dev) return;
+            const t = document.getElementById('pdfModalTitle');
+            if (t) t.textContent = `Tem QR thiết bị ${dev.code}`;
+            const minStock = Number(dev.minStock ?? 2);
+            document.getElementById('printArea').innerHTML = `
+                <div style="text-align:center; padding: 8px;">
+                    <img src="${SKM_LOGO}" alt="SKM LED" style="height:26px;width:auto;margin-bottom:4px;">
+                    <div style="font-size:13px; font-weight:800; margin-top:4px;">${dev.name}</div>
+                    <div id="printQrBox" style="margin: 8px auto; width: 190px; height: 190px;"></div>
+                    <div style="font-family: monospace; font-size: 14px; font-weight: 700;">${dev.code}</div>
+                    <div style="font-size:10px; margin-top:2px;">${dev.location}</div>
+                    <div style="font-size:10px;">ĐVT: ${dev.unit} • Định mức: ${minStock}${dev.specs ? ` • ${dev.specs}` : ''}</div>
+                </div>`;
+            document.getElementById('pdfPreviewModal').classList.remove('hidden');
+            closeDeviceDetailModal();
+            const box = document.getElementById('printQrBox');
+            try {
+                if (typeof QRCode !== 'undefined') {
+                    new QRCode(box, { text: dev.qr || dev.code, width: 190, height: 190, correctLevel: QRCode.CorrectLevel.M });
+                } else {
+                    box.textContent = dev.qr || dev.code;
+                }
+            } catch (_) {
+                box.textContent = dev.qr || dev.code;
+            }
+            lucide.createIcons();
+        }
+
+        function downloadDeviceQr() {
+            const dev = appState.devices.find(d => d.code === currentDetailDeviceCode);
+            if (!dev) return;
+            const box = document.getElementById('deviceQrBox');
+            const canvas = box ? box.querySelector('canvas') : null;
+            const img = box ? box.querySelector('img') : null;
+            const url = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+            if (!url) {
+                showToast('Chưa tạo được ảnh QR để tải.', 'warning');
+                return;
+            }
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `QR_${dev.code}.png`;
+            a.click();
+            playFeedbackSound('success');
+            showToast(`Đã tải QR ${dev.code} về máy!`, 'success');
+        }
+
+        function deleteDeviceCode() {
+            if (!can('deviceDelete')) return denyToast('Chỉ Quản lý mới được xóa mã thiết bị!');
+            const dev = appState.devices.find(d => d.code === currentDetailDeviceCode);
+            if (!dev) return;
+            if (Number(dev.outShow || 0) > 0) return denyToast(`Không thể xóa ${dev.code} vì còn ${dev.outShow} thiết bị đang đi show!`);
+            if (Number(dev.damaged || 0) > 0) return denyToast(`Không thể xóa ${dev.code} vì còn ${dev.damaged} thiết bị đang hỏng / bảo trì!`);
+            if (!confirm(`XÓA MÃ THIẾT BỊ ${dev.code}?\n\nTên: ${dev.name}\nTổng số lượng: ${dev.total} ${dev.unit}\n\nMã này sẽ bị xóa khỏi danh mục thiết bị. Không thể hoàn tác.`)) return;
+            const reason = prompt('Lý do xóa (bắt buộc):', '');
+            if (reason === null || !reason.trim()) return;
+            appState.devices = appState.devices.filter(d => d.code !== currentDetailDeviceCode);
+            const logEntry = addAuditLog('XÓA THIẾT BỊ', dev.code, `Xóa mã ${dev.code} - ${dev.name}. Lý do: ${reason.trim()}.`);
+            enqueueAtomicOp('DELETE_DEVICE', { deleteDevice: dev.code, log: logEntry });
+            saveStateToStorage();
+            closeDeviceDetailModal();
+            playFeedbackSound('success');
+            showToast(`Đã xóa mã ${dev.code} khỏi danh mục.`, 'warning');
+            renderCatalogList();
+            renderDashboard();
+        }
+
+        function openInfoModal(title, bodyHtml, footerText) {
+            let modal = document.getElementById('deviceDetailModal');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'deviceDetailModal';
+                modal.className = 'hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4 no-print';
+                modal.innerHTML = `
+                    <div class="w-full max-w-sm max-h-[92vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl text-xs">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                            <h3 id="deviceDetailTitle" class="font-bold text-sm text-sky-400"></h3>
+                            <button type="button" onclick="document.getElementById('deviceDetailModal').classList.add('hidden')" class="p-1 rounded-lg bg-slate-800 text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+                        </div>
+                        <div id="deviceDetailBody" class="space-y-2"></div>
+                        <div id="deviceDetailFooter" class="text-[11px] font-bold text-slate-300 bg-slate-950/80 border border-slate-800 rounded-xl px-2.5 py-1.5"></div>
+                    </div>`;
+                document.getElementById('appShell').appendChild(modal);
+            }
+            document.getElementById('deviceDetailTitle').textContent = title;
+            document.getElementById('deviceDetailBody').innerHTML = bodyHtml;
+            document.getElementById('deviceDetailFooter').textContent = footerText || '';
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // 11B. IN TEM NHÃN QR THIẾT BỊ HÀNG LOẠT (PORT TỪ BẢN v6.3)
+        // =========================================================================
+        function openQrLabelPrintModal() {
+            const zones = getWarehouseZones();
+            const sel = document.getElementById('qrLabelZoneFilter');
+            sel.innerHTML = `<option value="ALL">Tất cả ${zones.length} khu vực kho</option>` +
+                zones.map(z => `<option value="${z}">${z}</option>`).join('');
+            if (qrLabelSelectedCodes.size === 0) {
+                appState.devices.slice(0, 6).forEach(d => qrLabelSelectedCodes.add(d.code));
+            }
+            renderQrLabelSelectList();
+            document.getElementById('qrLabelModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeQrLabelModal() {
+            document.getElementById('qrLabelModal').classList.add('hidden');
+        }
+
+        function renderQrLabelSelectList() {
+            const zone = document.getElementById('qrLabelZoneFilter')?.value || 'ALL';
+            const listEl = document.getElementById('qrLabelDeviceChecklist');
+            const items = appState.devices.filter(d => zone === 'ALL' || d.location === zone);
+            listEl.innerHTML = items.map(d => {
+                const checked = qrLabelSelectedCodes.has(d.code);
+                return `
+                    <label class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSingleQrLabelCode('${d.code}', this.checked)" class="rounded bg-slate-900 border-slate-600 text-amber-500">
+                            <span class="font-mono font-bold text-sky-300 shrink-0">${d.code}</span>
+                            <span class="text-white truncate">${d.name}</span>
+                        </div>
+                        <span class="text-[10px] text-slate-500 shrink-0">${d.unit}</span>
+                    </label>
+                `;
+            }).join('');
+            document.getElementById('qrLabelSelectedCount').textContent = String(qrLabelSelectedCodes.size);
+        }
+
+        function toggleSingleQrLabelCode(code, isChecked) {
+            if (isChecked) qrLabelSelectedCodes.add(code);
+            else qrLabelSelectedCodes.delete(code);
+            document.getElementById('qrLabelSelectedCount').textContent = String(qrLabelSelectedCodes.size);
+        }
+
+        function toggleSelectAllQrLabels(selectAll) {
+            const zone = document.getElementById('qrLabelZoneFilter')?.value || 'ALL';
+            const items = appState.devices.filter(d => zone === 'ALL' || d.location === zone);
+            items.forEach(d => {
+                if (selectAll) qrLabelSelectedCodes.add(d.code);
+                else qrLabelSelectedCodes.delete(d.code);
+            });
+            renderQrLabelSelectList();
+        }
+
+        function printSelectedQrLabels() {
+            const codes = Array.from(qrLabelSelectedCodes);
+            if (codes.length === 0) {
+                showToast('Vui lòng chọn ít nhất 1 thiết bị để in tem QR.', 'warning');
+                return;
+            }
+            closeQrLabelModal();
+            renderQrLabelPrintSheet(codes);
+        }
+
+        function renderQrLabelPrintSheet(codes) {
+            const selectedDevs = codes
+                .map(c => appState.devices.find(d => d.code === c))
+                .filter(Boolean);
+
+            const t0 = document.getElementById('pdfModalTitle');
+            if (t0) t0.textContent = `In Tem Nhãn QR SKMLED (${selectedDevs.length} tem)`;
+            document.getElementById('printArea').innerHTML = `
+                <div class="space-y-3 text-slate-900">
+                    <div class="flex items-center justify-between border-b border-slate-400 pb-2">
+                        <div class="font-extrabold text-sm">TEM NHÃN MÃ QR THIẾT BỊ KHO SKMLED</div>
+                        <div class="text-[11px] font-mono">Tổng số tem: <b>${selectedDevs.length}</b> • Ngày in: ${nowFormatted()}</div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-3">
+                        ${selectedDevs.map((d, idx) => `
+                            <div class="border-2 border-slate-900 rounded-lg p-2.5 flex items-center gap-2.5 break-inside-avoid">
+                                <div id="qrSticker-${idx}" class="w-16 h-16 shrink-0 flex items-center justify-center bg-white"></div>
+                                <div class="min-w-0 leading-tight">
+                                    <div class="text-[9px] font-extrabold uppercase tracking-wider text-slate-600">SKMLED WMS</div>
+                                    <div class="text-sm font-mono font-extrabold text-black">${d.code}</div>
+                                    <div class="text-[11px] font-bold text-slate-900 line-clamp-2 mt-0.5">${d.name}</div>
+                                    <div class="text-[9px] text-slate-600 mt-0.5 truncate">${d.location}</div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            document.getElementById('pdfPreviewModal').classList.remove('hidden');
+            if (typeof QRCode !== 'undefined') {
+                selectedDevs.forEach((d, idx) => {
+                    const box = document.getElementById(`qrSticker-${idx}`);
+                    if (box) {
+                        box.innerHTML = '';
+                        try {
+                            new QRCode(box, { text: d.qr || d.code, width: 62, height: 62 });
+                        } catch (_) {
+                            box.textContent = d.code;
+                        }
+                    }
+                });
+            }
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // 11C. CHI TIẾT PHIẾU SHOW ĐANG CHẠY (PORT TỪ BẢN v6.3)
+        // =========================================================================
+        function openShowDetailModal(showCode) {
+            const s = appState.showTickets.find(x => x.code === showCode);
+            if (!s) return;
+            openInfoModal(`${s.code} • ${s.name}`, `
+                <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1 text-[11px]">
+                    <div>Khách hàng: <b class="text-white">${s.client}</b> • Trạng thái: <b class="text-amber-300">${s.status}</b></div>
+                    <div>Thủ kho giao: <b class="text-sky-300">${s.deliverer || s.manager || '---'}</b> • Người nhận: <b class="text-emerald-300">${s.receiver || '---'}</b></div>
+                    <div>Ngày xuất: <b>${fmtDateVN(s.outDate)}</b> • Hẹn trả: <b>${fmtDateVN(s.returnDate)}</b></div>
+                    ${s.note ? `<div class="text-slate-400">Ghi chú: ${s.note}</div>` : ''}
+                </div>
+                ${showReturnProgressHtml(s)}
+                <div class="space-y-1.5">
+                    <div class="font-bold text-slate-300">Danh sách thiết bị (${(s.items || []).length} mã):</div>
+                    ${(s.items || []).map(it => {
+                        const settled = showSettledQty(s, it);
+                        const rem = Math.max(0, Number(it.qty || 0) - settled);
+                        return `
+                            <div class="p-2 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="font-bold text-white truncate"><span class="font-mono text-sky-400">${it.code}</span> ${it.name}</div>
+                                    <div class="text-[10px] text-slate-400">Xuất: ${it.qty} • Đã thu hồi/chuyển/mất: ${settled}</div>
+                                </div>
+                                <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded ${rem > 0 ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'} shrink-0">Còn: ${rem}</span>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button type="button" onclick="openExportVoucherPrint('${s.code}')" class="py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold">In phiếu xuất</button>
+                    <button type="button" onclick="jumpToReturnShow('${s.code}')" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Nhập trả show</button>
+                </div>
+            `, '');
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // 11D. HOÀN TẤT SỬA CHỮA (SL SỬA ĐƯỢC / KHÔNG SỬA ĐƯỢC + PHIẾU KẾ THỪA)
+        // =========================================================================
+        function openCompleteRepairModal(ticketCode) {
+            const r = appState.repairTickets.find(x => x.ticketCode === ticketCode);
+            if (!r || r.status === 'Đã sửa xong' || r.status === 'Đã thanh lý') return;
+            if (!can(repairCompletePermFor(r))) {
+                denyToast(r.repairPath === 'outsourced'
+                    ? 'Phiếu Gửi đi sửa: chỉ Quản lý hoặc Thủ kho được hoàn tất!'
+                    : 'Phiếu Sửa tại kho: chỉ Quản lý hoặc Bảo trì được hoàn tất!');
+                return;
+            }
+            document.getElementById('compRepairId').value = r.ticketCode;
+            const compUnit = repairUnitFor(r);
+            const unitSuffix = compUnit ? ` ${compUnit}` : '';
+            document.getElementById('compRepairSummary').innerHTML = `<b>${r.ticketCode}</b> • ${r.deviceCode} - ${r.deviceName} (SL: ${r.qty}${unitSuffix})<br><span class="text-[11px] text-rose-300">Lỗi: ${r.issue}</span><br><span class="text-[11px] text-sky-300">Hướng sửa: ${REPAIR_PATHS_[r.repairPath] || 'Chưa quyết định'}</span>`;
+            document.getElementById('compRepairFixedQty').value = Number(r.qty || 0);
+            document.getElementById('compRepairDeadQty').value = 0;
+            const deadHint = document.getElementById('compRepairDeadHint');
+            deadHint.textContent = `Nếu có ${compUnit ? unitSuffix.trim() + ' ' : ''}không sửa được: sau khi chốt, app sẽ mở form tạo phiếu báo hỏng kế thừa cho phần đó.`;
+            deadHint.classList.add('hidden');
+            document.getElementById('compRepairCost').value = Number(r.cost || 0);
+            document.getElementById('compRepairNote').value = '';
+            document.getElementById('completeRepairModal').classList.remove('hidden');
+        }
+
+        function closeCompleteRepairModal() {
+            document.getElementById('completeRepairModal').classList.add('hidden');
+        }
+
+        function confirmCompleteRepairTicket() {
+            const ticketCode = document.getElementById('compRepairId')?.value;
+            const r = appState.repairTickets.find(x => x.ticketCode === ticketCode);
+            if (!r || r.status === 'Đã sửa xong' || r.status === 'Đã thanh lý') return;
+            if (!can(repairCompletePermFor(r))) {
+                denyToast(r.repairPath === 'outsourced'
+                    ? 'Phiếu Gửi đi sửa: chỉ Quản lý hoặc Thủ kho được hoàn tất!'
+                    : 'Phiếu Sửa tại kho: chỉ Quản lý hoặc Bảo trì được hoàn tất!');
+                return;
+            }
+
+            const totalQty = Number(r.qty || 0);
+            const fixedQty = Math.max(0, parseInt(document.getElementById('compRepairFixedQty')?.value || '0', 10) || 0);
+            const deadQty = Math.max(0, parseInt(document.getElementById('compRepairDeadQty')?.value || '0', 10) || 0);
+            const cmpUnit = repairUnitFor(r);
+            const cmpUnitSuffix = cmpUnit ? ` ${cmpUnit}` : '';
+            if (fixedQty + deadQty !== totalQty) {
+                showToast(`Số lượng phải khớp: sửa được + không sửa được = ${totalQty}${cmpUnitSuffix} (đang nhập ${fixedQty} + ${deadQty})!`, 'error');
+                playFeedbackSound('error');
+                return;
+            }
+
+            const cost = Math.max(0, parseInt(document.getElementById('compRepairCost')?.value || '0', 10) || 0);
+            const fixNote = (document.getElementById('compRepairNote')?.value || '').trim();
+
+            const stamp = nowFormatted();
+            r.status = 'Đã sửa xong';
+            r.doneDate = stamp;
+            r.cost = cost;
+            r.fixedQty = fixedQty;
+            r.deadQty = deadQty;
+            r.handler = currentUser ? currentUser.name : (r.handler || '');
+            const qtySummary = `SL sửa được: ${fixedQty}${cmpUnitSuffix} / không sửa được: ${deadQty}${cmpUnitSuffix}`;
+            r.note = (r.note ? r.note + ' | ' : '') + qtySummary + (fixNote ? ` | ${fixNote}` : '');
+            r.updatedAt = stamp;
+
+            const dev = appState.devices.find(d => d.code === r.deviceCode);
+            if (dev && fixedQty > 0) {
+                const restored = Math.min(Number(dev.damaged || 0), fixedQty);
+                dev.damaged = Math.max(0, Number(dev.damaged || 0) - restored);
+                const maxAllowed = Math.max(0, Number(dev.total || 0) - Number(dev.outShow || 0) - dev.damaged);
+                dev.inStock = Math.min(maxAllowed, Number(dev.inStock || 0) + restored);
+                dev.updatedAt = stamp;
+            }
+
+            const logEntry = addAuditLog('HOÀN TẤT SỬA CHỮA', r.ticketCode, `Hoàn tất sửa ${fixedQty}/${totalQty} x ${r.deviceCode} (${r.deviceName}), không sửa được ${deadQty}, chi phí ${cost.toLocaleString('vi-VN')}đ.`);
+            enqueueAtomicOp('COMPLETE_REPAIR', {
+                deltas: [{
+                    code: r.deviceCode,
+                    deltaDamaged: -Number(fixedQty),
+                    deltaInStock: Number(fixedQty),
+                    deltaOutShow: 0,
+                    deltaTotal: 0
+                }],
+                repairs: [{ ...r }],
+                log: logEntry
+            });
+            saveStateToStorage();
+            closeCompleteRepairModal();
+            playFeedbackSound('success');
+            showToast(`Đã hoàn tất sửa ${r.ticketCode} (sửa được ${fixedQty}, không sửa được ${deadQty})!`, 'success');
+            renderRepairTickets();
+            renderDashboard();
+
+            if (deadQty > 0) {
+                openNewDamageModalForSplit(r, deadQty);
+            }
+        }
+
+        // Mở form báo hỏng mới ở chế độ "tách từ phiếu cũ" cho phần không sửa được
+        function openNewDamageModalForSplit(srcTicket, deadQty) {
+            pendingSplitFromTicket = {
+                ticketCode: srcTicket.ticketCode,
+                deviceCode: srcTicket.deviceCode,
+                deviceName: srcTicket.deviceName,
+                repairPath: srcTicket.repairPath || '',
+                deadQty
+            };
+            openNewDamageModalKeepSplit();
+            const splitUnit = repairUnitFor(srcTicket);
+            const splitUnitSuffix = splitUnit ? ` ${splitUnit}` : '';
+            const sel = document.getElementById('dmgDeviceSelect');
+            if (sel && srcTicket.deviceCode) sel.value = srcTicket.deviceCode;
+            const qtyEl = document.getElementById('dmgQty');
+            qtyEl.value = deadQty;
+            qtyEl.readOnly = true;
+            document.getElementById('dmgIssue').value = '';
+            const banner = document.getElementById('dmgSplitBanner');
+            banner.textContent = `Tách ${deadQty}${splitUnitSuffix} ${srcTicket.deviceName} không sửa được từ phiếu ${srcTicket.ticketCode}. Phiếu mới sẽ ghi rõ nguồn kế thừa.`;
+            banner.classList.remove('hidden');
+            const btn = document.querySelector('#newDamageModal button[onclick="submitNewDamageTicket()"]');
+            if (btn) btn.textContent = 'TẠO PHIẾU HỎNG KẾ THỪA & GIỮ TÀI SẢN';
         }
 
         const ROLE_OPTIONS = ['Quản lý', 'Thủ kho', 'Nhóm trưởng', 'Kỹ thuật', 'Bảo trì', 'Nhân viên'];
@@ -3780,7 +4818,7 @@ function writeLogs_(ss, list) {
                 const recSel = document.getElementById('expReceiver');
                 const delSel = document.getElementById('expDeliverer');
                 const optHtml = id => appState.staff.map(st => `<option value="${st.name}" ${currentUser && st.id === currentUser.id ? 'selected' : ''}>${st.name} (${st.role})</option>`).join('');
-                if (recSel) { const v = recSel.value; recSel.innerHTML = optHtml(); if ([...recSel.options].some(o => o.value === v)) recSel.value = v; }
+                if (recSel) { initMainWorkspace(); } else;
                 if (delSel) { const v = delSel.value; delSel.innerHTML = optHtml(); if ([...delSel.options].some(o => o.value === v)) delSel.value = v; }
                 renderLoginStaff();
                 renderStaffAdmin();
@@ -3949,8 +4987,7 @@ function writeLogs_(ss, list) {
                 <div class="p-2.5 rounded-xl bg-slate-850 border border-slate-800 text-xs space-y-1">
                     <div class="flex items-center justify-between">
                         <span class="font-bold text-sky-400">${l.action} • <span class="font-mono text-white">${l.target}</span></span>
-                        <span class="text-[10px] font-mono text-slate-400">${l.time}</span>
-                    </div>
+                        <span class="text-[10px] font-mono text-slate-400">${fmtDateTimeVN(l.time)}</span>                    </div>
                     <div class="text-[11px] text-slate-300">${l.detail}</div>
                     <div class="text-[10px] text-slate-400">Thực hiện: <strong class="text-slate-200">${l.user}</strong> (${l.role})</div>
                 </div>
@@ -3964,19 +5001,18 @@ function writeLogs_(ss, list) {
 
             if (type === 'devices') {
                 headers = ['Mã thiết bị', 'Mã QR', 'Tên thiết bị', 'Phân loại', 'Thông số', 'Đơn vị tính', 'Tổng số lượng', 'Đang đi show', 'Đang hỏng', 'Còn tại kho', 'Vị trí kho', 'Đang sử dụng', 'Cập nhật lúc', 'Định mức tối thiểu'];
-                rows = appState.devices.map(d => [d.code, d.qr, d.name, d.category, d.specs, d.unit, d.total, d.outShow, d.damaged, d.inStock, d.location, d.active, d.updatedAt, d.minStock]);
+                rows = appState.devices.map(d => [d.code, d.qr, d.name, d.category, d.specs, d.unit, d.total, d.outShow, d.damaged, d.inStock, d.location, d.active, fmtDateTimeVN(d.updatedAt), d.minStock]);
             } else if (type === 'shows') {
-                headers = ['ID', 'Mã phiếu', 'Tên show / Sự kiện', 'Khách hàng', 'Ngày xuất kho', 'Ngày trả dự kiến', 'Ngày trả thực tế', 'Trạng thái', 'Người phụ trách', 'Ghi chú'];
-                rows = appState.showTickets.map(s => [s.id, s.code, s.name, s.client, s.outDate, s.returnDate, s.actualReturnDate, s.status, s.manager, s.note]);
-            } else if (type === 'losses') {
+                headers = ['ID', 'Mã phiếu', 'Tên show / Sự kiện', 'Khách hàng', 'Ngày xuất kho', 'Ngày trả dự kiến', 'Ngày trả thực tế', 'Trạng thái', 'Giờ nhập kho', 'Người phụ trách', 'Ghi chú'];
+                rows = appState.showTickets.map(s => [s.id, s.code, s.name, s.client, fmtDateVN(s.outDate), fmtDateVN(s.returnDate), fmtDateVN(s.actualReturnDate), s.status, s.returnedAtFull ? normalizeStampToVN(s.returnedAtFull) : '', s.manager, s.note]);            } else if (type === 'losses') {
                 headers = ['Mã phiếu show', 'Tên show / Sự kiện', 'Khách hàng', 'Người nhận', 'Mã thiết bị', 'Tên thiết bị', 'Đơn vị tính', 'Số lượng mất', 'Ngày ghi nhận', 'Người xác nhận', 'Lý do'];
-                rows = collectLosses().map(l => [l.showCode, l.showName, l.client, l.receiver, l.deviceCode, l.deviceName, l.unit, l.qty, l.date, l.by, l.reason]);
+                rows = collectLosses().map(l => [l.showCode, l.showName, l.client, l.receiver, l.deviceCode, l.deviceName, l.unit, l.qty, fmtDateTimeVN(l.date), l.by, l.reason]);
             } else if (type === 'repairs') {
-                headers = ['Mã phiếu lỗi', 'Mã thiết bị', 'Tên thiết bị', 'Số lượng hỏng', 'Tình trạng lỗi', 'Mức độ', 'Trạng thái sửa', 'Ngày báo', 'Ngày hoàn tất'];
-                rows = appState.repairTickets.map(r => [r.ticketCode, r.deviceCode, r.deviceName, r.qty, r.issue, r.severity, r.status, r.reportedDate, r.doneDate]);
+                headers = ['Mã phiếu lỗi', 'Mã thiết bị', 'Tên thiết bị', 'Số lượng hỏng', 'Tình trạng lỗi', 'Mức độ', 'Trạng thái sửa', 'Hướng sửa', 'SL sửa được', 'SL không sửa được', 'Phiếu kế thừa', 'Ngày báo', 'Ngày hoàn tất'];
+                rows = appState.repairTickets.map(r => [r.ticketCode, r.deviceCode, r.deviceName, r.qty, r.issue, r.severity, r.status, REPAIR_PATHS_[r.repairPath] || '', r.fixedQty ?? '', r.deadQty ?? '', r.splitFromTicket || '', fmtDateTimeVN(r.reportedDate), fmtDateTimeVN(r.doneDate)]);
             } else {
                 headers = ['Mã kiểm kê', 'Ngày kiểm kê', 'Khu vực / Nhóm', 'Người đếm', 'Mã thiết bị', 'Tên thiết bị', 'Tồn hệ thống', 'Thực tế đếm', 'Chênh lệch', 'Trạng thái duyệt', 'Người duyệt'];
-                rows = appState.auditRecords.map(a => [a.id, a.date, a.zone, a.counter, a.deviceCode, a.deviceName, a.sysQty, a.actualQty, a.diff, a.status, a.approver]);
+                rows = appState.auditRecords.map(a => [a.id, fmtDateTimeVN(a.date), a.zone, a.counter, a.deviceCode, a.deviceName, a.sysQty, a.actualQty, a.diff, a.status, a.approver]);
             }
 
             const escapeCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -4059,7 +5095,7 @@ function writeLogs_(ss, list) {
                                 <td class="border border-slate-400 p-1">${l.client}</td>
                                 <td class="border border-slate-400 p-1"><span class="font-mono">${l.deviceCode}</span> ${l.deviceName}</td>
                                 <td class="border border-slate-400 p-1 text-right font-mono">${l.qty} ${l.unit}</td>
-                                <td class="border border-slate-400 p-1">${l.date} ${l.by} ${l.reason}</td>
+                                <td class="border border-slate-400 p-1">${fmtDateTimeVN(l.date)} ${l.by} ${l.reason}</td>
                             </tr>`).join('')}</tbody>
                         </table>
                     </div>`);
@@ -4070,6 +5106,41 @@ function writeLogs_(ss, list) {
 
         function closePdfPrintPreview() {
             document.getElementById('pdfPreviewModal').classList.add('hidden');
+        }
+
+        async function downloadVoucherPdf() {
+            const modal = document.getElementById('pdfPreviewModal');
+            const area = document.getElementById('printArea');
+            if (!modal || !area || modal.classList.contains('hidden')) return;
+            const title = (document.getElementById('pdfModalTitle')?.textContent || 'phieu').trim();
+            const safeName = title.replace(/[^A-Za-z0-9\-]+/g, '_').replace(/_+/g, '_');
+            showToast('Đang tạo file PDF để lưu về máy...', 'info');
+            try {
+                const { jsPDF } = window.jspdf;
+                const canvas = await html2canvas(area, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+                const imgData = canvas.toDataURL('image/jpeg', 0.92);
+                const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                const pageW = pdf.internal.pageSize.getWidth();
+                const pageH = pdf.internal.pageSize.getHeight();
+                const margin = 6;
+                const maxW = pageW - margin * 2;
+                const imgH = canvas.height * maxW / canvas.width;
+                let remaining = imgH, position = 0;
+                pdf.addImage(imgData, 'JPEG', margin, margin, maxW, imgH);
+                remaining -= (pageH - margin * 2);
+                while (remaining > 0) {
+                    position -= (pageH - margin * 2);
+                    pdf.addPage();
+                    pdf.addImage(imgData, 'JPEG', margin, position, maxW, imgH);
+                    remaining -= (pageH - margin * 2);
+                }
+                pdf.save(`${safeName}_${todayIso()}.pdf`);
+                playFeedbackSound('success');
+                showToast('Đã lưu file PDF về máy!', 'success');
+            } catch (err) {
+                playFeedbackSound('error');
+                showToast(`Không tạo được file PDF: ${err.message}. Bạn có thể dùng nút In / Lưu PDF ở trên.`, 'error');
+            }
         }
 
         // =========================================================================
@@ -4162,10 +5233,13 @@ function writeLogs_(ss, list) {
             if (type === 'export_voucher' && !can('export')) return denyToast('Chức vụ của bạn không được lập phiếu xuất kho!');
             if (type === 'return_item' && !can('photoReturn')) return denyToast('Chức vụ của bạn không được chụp ảnh đối soát khi thu hồi!');
             if (type === 'damage' && !can('reportDamage')) return denyToast('Chức vụ của bạn không được lập phiếu báo hỏng!');
+            if (type === 'device_photo' && !can('deviceEdit')) return denyToast('Chức vụ của bạn không được thêm ảnh thiết bị!');
             cameraModalTarget = { type, id };
             document.getElementById('cameraTargetLabel').textContent = type === 'export_voucher'
                 ? 'Chụp ảnh bàn giao xuất show'
-                : `Chụp ảnh kiểm tra ${id}`;
+                : type === 'device_photo'
+                    ? 'Chụp ảnh thiết bị ' + id
+                    : `Chụp ảnh kiểm tra ${id}`;
             document.getElementById('cameraPhotoModal').classList.remove('hidden');
         }
 
@@ -4195,29 +5269,42 @@ function writeLogs_(ss, list) {
             const input = event.target;
             const file = input.files && input.files[0];
             if (!file) return;
-            if (!isOnline || !appState.gasUrl || !authToken) {
-                showToast('Cần có mạng và đăng nhập trực tuyến để tải ảnh lên Google Drive!', 'error');
-                playFeedbackSound('error');
+            const reader = new FileReader();
+            reader.onload = async e => {
+                const dataUrl = String(e.target?.result || '');
+                if (!dataUrl) return;
+                const previewImg = document.getElementById('cameraPreviewImg');
+                const previewBox = document.getElementById('cameraPreviewBox');
+                if (previewImg) previewImg.src = dataUrl;
+                if (previewBox) previewBox.classList.remove('hidden');
+
+                let finalUrl = dataUrl;
+                const url = (appState.gasUrl || '').trim();
+                if (isOnline && url && authToken) {
+                    try {
+                        showToast('Đang tải ảnh lên Google Drive...', 'info');
+                        const data = await compressImage(file);
+                        const res = await fetch(url, {
+                            method: 'POST', redirect: 'follow',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({ action: 'uploadPhoto', token: authToken, name: `${cameraModalTarget.type}_${cameraModalTarget.id}_${Date.now()}`, data })
+                        });
+                        const j = JSON.parse(await res.text());
+                        if (j.authError) authToken = '';
+                        if (j.ok && j.url) finalUrl = j.url;
+                    } catch (_) {}
+                }
+                applyPhotoAttachment(finalUrl);
                 input.value = '';
-                return;
-            }
-            showToast('Đang tải ảnh lên Google Drive...', 'info');
-            try {
-                const data = await compressImage(file);
-                const res = await fetch(appState.gasUrl, {
-                    method: 'POST', redirect: 'follow',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'uploadPhoto', token: authToken, name: `${cameraModalTarget.type}_${cameraModalTarget.id}_${Date.now()}`, data })
-                });
-                const j = JSON.parse(await res.text());
-                if (j.authError) authToken = '';
-                if (!j.ok) throw new Error(j.error || 'Lỗi tải ảnh');
-                applyPhotoAttachment(j.url);
-            } catch (err) {
-                playFeedbackSound('error');
-                showToast(`Không tải được ảnh: ${err.message}`, 'error');
-            }
-            input.value = '';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearCurrentTargetPhoto() {
+            const previewImg = document.getElementById('cameraPreviewImg');
+            const previewBox = document.getElementById('cameraPreviewBox');
+            if (previewImg) previewImg.src = '';
+            if (previewBox) previewBox.classList.add('hidden');
         }
 
         function applyPhotoAttachment(photoTag) {
@@ -4228,6 +5315,20 @@ function writeLogs_(ss, list) {
             } else if (cameraModalTarget.type === 'return_item') {
                 returnItemPhotos[cameraModalTarget.id] = photoTag;
                 renderImportShowItems();
+            }
+            else if (cameraModalTarget.type === 'device_photo') {
+                const dev = appState.devices.find(d => d.code === cameraModalTarget.id);
+                if (dev) {
+                    dev.photo = photoTag;
+                    dev.updatedAt = nowFormatted();
+                    saveStateToStorage();
+                    enqueueAtomicOp('UPSERT_DEVICE', { upsertDevice: { ...dev } });
+                    showToast('Đã lưu ảnh cho thiết bị ' + dev.code + '!', 'success');
+                    closeCameraPhotoModal();
+                    openDeviceDetailModal(dev.code);
+                    lucide.createIcons();
+                    return;
+                }
             }
             else if (cameraModalTarget.type === 'damage') {
                 damagePhoto = photoTag;
@@ -4429,11 +5530,17 @@ function writeLogs_(ss, list) {
             if (Array.isArray(payload.shows)) {
                 const mappedShows = payload.shows.map(r => {
                     let items = [];
-                    const rawItems = r['Danh sách thiết bị (JSON)'] ?? r.items;
+                    const rawItems = r['Danh sách món'] ?? r['Danh sách thiết bị (JSON)'] ?? r.items;
                     if (Array.isArray(rawItems)) items = rawItems;
-                    else if (typeof rawItems === 'string' && rawItems.trim()) {
-                        try { items = JSON.parse(rawItems); } catch (_) { items = []; }
+                    else if (typeof rawItems === 'string' && rawItems.trim().startsWith('[')) {
+                        try { const parsed = JSON.parse(rawItems); if (Array.isArray(parsed)) items = parsed; } catch (_) { items = []; }
                     }
+                    // Chống dữ liệu lệch cột: người nhận không bao giờ là JSON/mảng
+                    const cleanPerson = v => {
+                        const s = String(v || '').trim();
+                        if (!s || s.startsWith('[') || s.startsWith('{')) return '';
+                        return s;
+                    };
                     return {
                         id: String(r['ID'] || r.id || '').trim(),
                         code: String(r['Mã phiếu'] || r.code || '').trim(),
@@ -4441,14 +5548,15 @@ function writeLogs_(ss, list) {
                         client: String(r['Khách hàng'] || r.client || '').trim(),
                         outDate: String(r['Ngày xuất kho'] || r.outDate || '').trim(),
                         returnDate: String(r['Ngày trả dự kiến'] || r.returnDate || '').trim(),
-                        actualReturnDate: String(r['Ngày trả thực tế'] || r.actualReturnDate || '').trim(),
+                        actualReturnDate: normalizeStampToVN(String(r['Ngày trả thực tế'] || r.actualReturnDate || '').trim()),
+                        returnedAtFull: normalizeStampToVN(String(r['Giờ nhập kho'] || r.returnedAtFull || '').trim()),
                         status: String(r['Trạng thái'] || r.status || 'Đang đi show').trim(),
-                        manager: String(r['Người phụ trách'] || r.manager || '').trim(),
+                        manager: cleanPerson(r['Người phụ trách'] ?? r.manager),
                         items,
                         note: String(r['Ghi chú'] || r.note || '').trim(),
                         updatedAt: String(r['Cập nhật lúc'] || r.updatedAt || '').trim(),
-                        deliverer: String(r['Người giao'] || r.deliverer || '').trim(),
-                        receiver: String(r['Người nhận'] || r.receiver || '').trim(),
+                        deliverer: cleanPerson(r['Người giao'] ?? r.deliverer),
+                        receiver: cleanPerson(r['Người nhận'] ?? r.receiver),
                         photo: String(r['Ảnh đính kèm'] || r.photo || '').trim()
                     };
                 }).filter(s => s.code);
@@ -4460,6 +5568,10 @@ function writeLogs_(ss, list) {
                         if (idx >= 0) mappedShows[idx] = { ...s };
                         else mappedShows.unshift({ ...s });
                     }
+                });
+                // Thống nhất giờ lập phiếu về "dd/MM/yyyy HH:mm" giờ +7, kể cả khi server trả ISO/UTC
+                mappedShows.forEach(sh => {
+                    sh.updatedAt = normalizeStampToVN(sh.updatedAt);
                 });
                 appState.showTickets = mappedShows.filter(sh => !appState.pendingOps.some(op => op.payload && op.payload.deleteShow === sh.code));
             }
@@ -4501,10 +5613,17 @@ function writeLogs_(ss, list) {
                     status: String(r['Trạng thái sửa'] || r.status || 'Chờ sửa chữa').trim(),
                     cost: Number(r['Chi phí sửa (VNĐ)'] ?? r.cost ?? 0),
                     handler: String(r['Người xử lý'] || r.handler || '').trim(),
-                    reportedDate: String(r['Ngày báo'] || r.reportedDate || '').trim(),
-                    doneDate: String(r['Ngày hoàn tất'] || r.doneDate || '').trim(),
+                    reportedDate: normalizeStampToVN(String(r['Ngày báo'] || r.reportedDate || '').trim()),
+                    doneDate: normalizeStampToVN(String(r['Ngày hoàn tất'] || r.doneDate || '').trim()),
                     note: String(r['Ghi chú'] || r.note || '').trim(),
-                    updatedAt: String(r['Cập nhật lúc'] || r.updatedAt || '').trim()
+                    updatedAt: normalizeStampToVN(String(r['Cập nhật lúc'] || r.updatedAt || '').trim()),
+                    repairPath: (String(r['Hướng sửa'] || '').trim() === 'Gửi đi sửa') ? 'outsourced' : (String(r['Hướng sửa'] || '').trim() === 'Sửa tại kho' ? 'inhouse' : (r.repairPath === 'outsourced' || r.repairPath === 'inhouse' ? r.repairPath : '')),
+                    repairDecisionNote: String(r['Ghi chú quyết định'] || r.repairDecisionNote || '').trim(),
+                    repairDecisionBy: String(r['Người quyết định'] || r.repairDecisionBy || '').trim(),
+                    repairDecisionDate: normalizeStampToVN(String(r['Ngày quyết định'] || r.repairDecisionDate || '').trim()),
+                    fixedQty: (r['SL sửa được'] !== undefined && r['SL sửa được'] !== '') ? Number(r['SL sửa được']) : (r.fixedQty !== undefined ? Number(r.fixedQty || 0) : undefined),
+                    deadQty: (r['SL không sửa được'] !== undefined && r['SL không sửa được'] !== '') ? Number(r['SL không sửa được']) : (r.deadQty !== undefined ? Number(r.deadQty || 0) : undefined),
+                    splitFromTicket: String(r['Phiếu kế thừa'] || r.splitFromTicket || '').trim()
                 })).filter(r => r.ticketCode);
 
                 appState.pendingOps.forEach(op => {
@@ -4547,14 +5666,24 @@ function writeLogs_(ss, list) {
             }
 
             if (Array.isArray(payload.logs) && payload.logs.length > 0) {
-                appState.auditLogs = payload.logs.map(r => ({
-                    time: String(r['Thời gian'] || r.time || '').trim(),
-                    user: String(r['Người thực hiện'] || r.user || '').trim(),
-                    role: String(r['Vai trò'] || r.role || '').trim(),
-                    action: String(r['Hành động'] || r.action || '').trim(),
-                    target: String(r['Đối tượng / Mã phiếu'] || r.target || '').trim(),
-                    detail: String(r['Chi tiết thay đổi'] || r.detail || '').trim()
-                })).filter(l => l.action);
+                const localByDetail = {};
+                appState.auditLogs.forEach(l => {
+                    if (l && l.detail) localByDetail[String(l.detail)] = l;
+                });
+                appState.auditLogs = payload.logs.map(r => {
+                    const rec = {
+                        time: normalizeStampToVN(r['Thời gian'] || r.time || ''),
+                        user: String(r['Người thực hiện'] || r.user || '').trim(),
+                        role: String(r['Vai trò'] || r.role || '').trim(),
+                        action: String(r['Hành động'] || r.action || '').trim(),
+                        target: String(r['Đối tượng / Mã phiếu'] || r.target || '').trim(),
+                        detail: String(r['Chi tiết thay đổi'] || r.detail || '').trim()
+                    };
+                    // Nhật ký do app ghi gửi lên (đúng giờ +7 trên máy): ưu tiên giữ giờ app, tránh bị server ghi đè giờ lệch múi giờ
+                    const local = localByDetail[rec.detail];
+                    if (local && local.action === rec.action && local.user === rec.user && local.time) rec.time = local.time;
+                    return rec;
+                }).filter(l => l.action);
             }
 
             populateWarehouseDropdowns();
@@ -4766,10 +5895,33 @@ function writeLogs_(ss, list) {
             }
         }
 
+        // Hiệu chỉnh đồng hồ ứng dụng theo múi giờ +7: khi có mạng, lấy giờ chuẩn từ server Google
+        // (header Date) làm mốc, đo độ lệch với đồng hồ nội bộ rồi áp cho mọi mốc giờ ghi vào phiếu.
+        let tzOffsetMs = 0;
+
+        async function syncServerTimeAnchor() {
+            try {
+                const before = Date.now();
+                const res = await fetch(appState.gasUrl, { method: 'GET', redirect: 'follow', cache: 'no-store' });
+                const after = Date.now();
+                const dateHeader = res.headers.get('Date');
+                if (!dateHeader) return;
+                const serverMs = new Date(dateHeader).getTime();
+                if (isNaN(serverMs)) return;
+                const rtt = after - before;
+                // Độ lệch thuần = giờ tuyệt đối của server (lấy chính giữa lần hỏi) trừ giờ đồng hồ máy.
+                // Việc quy sang múi giờ +7 do tzNow() đảm nhiệm, KHÔNG cộng thẳng 7h vào độ lệch.
+                tzOffsetMs = (serverMs + rtt / 2) - before;
+                // Chỉ bù khi lệch trên 60 giây để không nhiễu do độ trễ mạng
+                if (Math.abs(tzOffsetMs) < 60000) tzOffsetMs = 0;
+            } catch (_) { /* không lấy được giờ server: giữ đồng hồ nội bộ theo múi giờ +7 */ }
+        }
+
         window.addEventListener('online', () => {
             isOnline = true;
             updateSyncStatusUI();
             showToast('Đã có mạng! Đang đồng bộ dữ liệu với Google Sheets...', 'info');
+            syncServerTimeAnchor();
             flushPendingOps(true);
         });
 
@@ -4784,9 +5936,12 @@ function writeLogs_(ss, list) {
             loadStateFromStorage();
             renderLoginStaff();
             updatePinDots();
+            startHeaderClock();
             lucide.createIcons();
 
+            // Khi có mạng: lấy mốc thời gian chuẩn từ server Google để tự hiệu chỉnh ngày giờ theo múi giờ +7
             if (isOnline && appState.gasUrl) {
+                syncServerTimeAnchor();
                 pullLatestFromSheets(true).then(() => renderLoginStaff());
             }
             if (!backgroundSyncTimer) {
