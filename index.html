@@ -1114,6 +1114,16 @@ function doPost(e) {
       return jsonOut_({ ok: true, url: file.getUrl(), by: tk.name });
     }
 
+    if (payload.action === 'uploadVoucherPdf') {
+      const it = DriveApp.getFoldersByName('SKMLED_PHIEU');
+      const folder = it.hasNext() ? it.next() : DriveApp.createFolder('SKMLED_PHIEU');
+      const blob = Utilities.newBlob(Utilities.base64Decode(payload.data), 'application/pdf', (payload.name || 'phieu') + '.pdf');
+      const file = folder.createFile(blob);
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      logRow_(ss, tk, 'LƯU PHIẾU DRIVE', payload.voucherCode || '', 'Phiếu xuất kho "' + (payload.voucherName || '') + '" đã lưu lên Drive: ' + file.getName());
+      return jsonOut_({ ok: true, url: file.getUrl(), by: tk.name });
+    }
+
     if (payload.action === 'changePin') {
       const r = changePin_(ss, tk, payload.oldPin, payload.newPin);
       r.done = 'changePin';
@@ -1335,11 +1345,19 @@ function upsertByKey_(ss, sheetName, keyColIndex, keyValue, rowValues) {
 function readSheetRows_(ss, name) {
   const sh = ss.getSheetByName(name);
   if (!sh || sh.getLastRow() < 2) return [];
+  const tz = ss.getSpreadsheetTimeZone();
   const data = sh.getDataRange().getValues();
   const headers = data[0];
+  // Ô kiểu ngày -> chuỗi theo múi giờ của trang tính (tránh JSON đổi sang UTC làm lệch 1 ngày)
+  const conv = v => {
+    if (!(v instanceof Date)) return v;
+    return Utilities.formatDate(v, tz, 'HH:mm') === '00:00'
+      ? Utilities.formatDate(v, tz, 'yyyy-MM-dd')
+      : Utilities.formatDate(v, tz, 'dd/MM/yyyy HH:mm');
+  };
   return data.slice(1).filter(r => r.join('').trim() !== '').map(row => {
     const obj = {};
-    headers.forEach((h, i) => { obj[String(h).trim()] = row[i]; });
+    headers.forEach((h, i) => { obj[String(h).trim()] = conv(row[i]); });
     return obj;
   });
 }
@@ -1825,6 +1843,18 @@ function writeLogs_(ss, list) {
             if (isNaN(vn)) return s;
             const pad = n => String(n).padStart(2, '0');
             return `${pad(vn.getDate())}/${pad(vn.getMonth() + 1)}/${vn.getFullYear()} ${pad(vn.getHours())}:${pad(vn.getMinutes())}`;
+        }
+
+        function dayVN(v) {
+            // Quy mọi dạng ngày (yyyy-MM-dd, ISO/UTC, Date) về "yyyy-MM-dd" theo giờ +7
+            const s = String(v || '').trim();
+            if (!s) return '';
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+            if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+            const d = new Date(s);
+            if (isNaN(d)) return s;
+            return new Intl.DateTimeFormat('en-CA', { timeZone: APP_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
         }
 
         function todayIso() {
@@ -2474,13 +2504,108 @@ function writeLogs_(ss, list) {
                             </div>
                             <div class="text-[10px] text-slate-400 mt-0.5 truncate">${d.location} • Sẵn sàng: <strong class="${avail > 0 ? 'text-emerald-400' : 'text-rose-400'}">${avail} ${d.unit}</strong></div>
                         </div>
-                        <button type="button" ${avail <= 0 ? 'disabled' : ''} onclick="addToExportCart('${d.code}', 1)"
+                        <button type="button" ${avail <= 0 ? 'disabled' : ''} onclick="openExportQtyModal('${d.code}')"
                             class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 ${avail > 0 ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 active:scale-95' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
-                            ${inCart ? `+1 (${inCart.qty})` : '+ Xuất'}
+                            ${inCart ? `Đã chọn ${inCart.qty}` : '+ Xuất'}
                         </button>
                     </div>
                 `;
             }).join('');
+        }
+
+        // ---- Hộp nhập số lượng khi bấm "+ Xuất" ----
+        let exportQtyCode = null;
+
+        function openExportQtyModal(code) {
+            if (!can('export')) return denyToast('Chức vụ của bạn không được lập phiếu xuất kho!');
+            const dev = appState.devices.find(d => d.code === code);
+            if (!dev) return;
+            const avail = Number(dev.inStock || 0);
+            if (avail <= 0) {
+                showToast(`${dev.name} đã hết tồn kho sẵn sàng!`, 'error');
+                playFeedbackSound('error');
+                return;
+            }
+            exportQtyCode = code;
+            const inCart = exportCart.find(c => c.code === code);
+            let m = document.getElementById('exportQtyModal');
+            if (!m) {
+                m = document.createElement('div');
+                m.id = 'exportQtyModal';
+                m.className = 'fixed inset-0 z-[120] hidden items-center justify-center bg-black/70 p-4';
+                m.addEventListener('click', e => { if (e.target === m) closeExportQtyModal(); });
+                document.body.appendChild(m);
+            }
+            const safeName = String(dev.name).replace(/</g, '&lt;');
+            m.innerHTML = `
+                <div class="w-full max-w-xs bg-slate-900 border border-amber-500/40 rounded-2xl p-4 space-y-3 shadow-2xl">
+                    <div>
+                        <div class="text-[11px] font-mono font-bold text-sky-400">${dev.code}</div>
+                        <div class="text-sm font-bold text-white">${safeName}</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">Sẵn sàng: <strong class="text-emerald-400">${avail} ${dev.unit}</strong></div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="stepExportQty(-1)" class="w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xl font-bold">−</button>
+                        <input type="number" id="exportQtyInput" inputmode="numeric" min="1" max="${avail}" value="${inCart ? inCart.qty : 1}"
+                            class="flex-1 min-w-0 h-11 rounded-xl bg-slate-950 border border-slate-700 text-center text-lg font-mono font-bold text-white">
+                        <button type="button" onclick="stepExportQty(1)" class="w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xl font-bold">+</button>
+                    </div>
+                    <div class="flex gap-2 text-[11px]">
+                        <button type="button" onclick="setExportQty(1)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-semibold">1</button>
+                        <button type="button" onclick="setExportQty(10)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-semibold">10</button>
+                        <button type="button" onclick="setExportQty(${avail})" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-semibold">Tất cả (${avail})</button>
+                    </div>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="closeExportQtyModal()" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold">Hủy</button>
+                        <button type="button" onclick="confirmExportQty()" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold">${inCart ? 'Cập nhật' : 'Thêm vào phiếu'}</button>
+                    </div>
+                </div>`;
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+            const inp = document.getElementById('exportQtyInput');
+            inp.addEventListener('keydown', e => {
+                if (e.key === 'Enter') { e.preventDefault(); confirmExportQty(); }
+                else if (e.key === 'Escape') closeExportQtyModal();
+            });
+            setTimeout(() => { inp.focus(); inp.select(); }, 30);
+        }
+
+        function exportQtyMax() {
+            const dev = appState.devices.find(d => d.code === exportQtyCode);
+            return dev ? Number(dev.inStock || 0) : 1;
+        }
+
+        function setExportQty(n) {
+            const inp = document.getElementById('exportQtyInput');
+            if (inp) inp.value = Math.max(1, Math.min(exportQtyMax(), n));
+        }
+
+        function stepExportQty(delta) {
+            const inp = document.getElementById('exportQtyInput');
+            if (inp) setExportQty((parseInt(inp.value, 10) || 0) + delta);
+        }
+
+        function closeExportQtyModal() {
+            const m = document.getElementById('exportQtyModal');
+            if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+            exportQtyCode = null;
+        }
+
+        function confirmExportQty() {
+            const code = exportQtyCode;
+            const inp = document.getElementById('exportQtyInput');
+            if (!code || !inp) return;
+            const max = exportQtyMax();
+            const raw = parseInt(inp.value, 10);
+            if (!raw || raw < 1) { showToast('Vui lòng nhập số lượng từ 1 trở lên.', 'warning'); playFeedbackSound('error'); return; }
+            if (raw > max) { showToast(`Chỉ còn tối đa ${max} tại kho!`, 'warning'); playFeedbackSound('error'); inp.value = max; return; }
+            closeExportQtyModal();
+            if (exportCart.find(c => c.code === code)) {
+                updateExportCartQty(code, raw);
+                playFeedbackSound('beep');
+            } else {
+                addToExportCart(code, raw);
+            }
         }
 
         function addToExportCart(code, delta = 1) {
@@ -2699,9 +2824,13 @@ function writeLogs_(ss, list) {
             }
             const changes = [];
             const fld = (label, oldV, newV) => { if (String(oldV || '') !== String(newV || '')) changes.push(`${label}: ${oldV || '—'} → ${newV || '—'}`); };
+            const fldDay = (label, oldV, newV) => {
+                const oldDay = normDay(oldV), newDay = normDay(newV);
+                if (oldDay !== newDay) changes.push(`${label}: ${oldDay || '—'} → ${newDay || '—'}`);
+            };
             fld('Tên show', show.name, name); fld('Khách hàng', show.client, client);
             fld('Người nhận', show.receiver, v('evReceiver')); fld('Thủ kho giao', show.deliverer, v('evDeliverer'));
-            fld('Ngày xuất', show.outDate, outDate); fld('Ngày trả dự kiến', show.returnDate, returnDate); fld('Ghi chú', show.note, v('evNote'));
+            fldDay('Ngày xuất', show.outDate, outDate); fldDay('Ngày trả dự kiến', show.returnDate, returnDate); fld('Ghi chú', show.note, v('evNote'));
             draft.items.forEach(x => { if (x.qty !== x.orig) changes.push(`${x.code}: ${x.orig} → ${x.qty}`); });
             removed.forEach(it => changes.push(`${it.code}: bỏ khỏi phiếu (${it.qty})`));
             if (changes.length === 0) { closeEditVoucher(); showToast('Không có thay đổi nào.', 'info'); return; }
@@ -2930,7 +3059,59 @@ function writeLogs_(ss, list) {
             lucide.createIcons();
         }
 
-        function submitExportVoucher() {
+        // ---- Hộp xác nhận xuất kho (hiện đủ mọi mã, nút OK/Hủy cố định) ----
+        function openExportConfirmModal(info) {
+            const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            let m = document.getElementById('exportConfirmModal');
+            if (!m) {
+                m = document.createElement('div');
+                m.id = 'exportConfirmModal';
+                m.className = 'fixed inset-0 z-[130] hidden items-center justify-center bg-black/70 p-3';
+                document.body.appendChild(m);
+            }
+            const rows = exportCart.map((c, i) => `
+                <div class="flex items-start gap-2 py-1.5 border-b border-slate-800 last:border-0">
+                    <span class="w-6 text-[10px] text-slate-500 font-mono pt-0.5">${i + 1}</span>
+                    <div class="flex-1 min-w-0">
+                        <span class="font-mono font-bold text-amber-300 text-[11px]">${esc(c.code)}</span>
+                        <span class="text-white text-xs font-semibold ml-1">${esc(c.name)}</span>
+                    </div>
+                    <span class="shrink-0 text-xs font-mono font-bold text-white">${c.qty} <span class="text-[10px] text-slate-400 font-normal">${esc(c.unit)}</span></span>
+                </div>`).join('');
+            const row = (k, v) => `<div class="flex gap-1.5"><span class="text-slate-500 shrink-0">${k}:</span><span class="text-slate-100 font-semibold break-words">${esc(v) || '—'}</span></div>`;
+            m.innerHTML = `
+                <div class="w-full max-w-md max-h-[92vh] flex flex-col bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl">
+                    <div class="px-4 pt-4 pb-2 shrink-0">
+                        <div class="text-sm font-extrabold text-amber-300">XÁC NHẬN XUẤT KHO?</div>
+                        <div class="mt-2 text-[11px] space-y-0.5">
+                            ${row('Show', info.showName)}
+                            ${row('Khách hàng', info.client)}
+                            ${row('Người nhận', info.receiver)}
+                            ${row('Thủ kho giao', info.deliverer)}
+                            ${row('Ngày xuất', fmtDateVN(info.outDate))}
+                            ${row('Trả dự kiến', fmtDateVN(info.returnDate))}
+                        </div>
+                        <div class="mt-2 text-xs font-bold text-white">Tổng: ${exportCart.length} mã / ${info.cartTotal} thiết bị</div>
+                    </div>
+                    <div class="flex-1 min-h-0 overflow-y-auto mx-4 px-2 rounded-xl bg-slate-950 border border-slate-800">${rows}</div>
+                    <div class="px-4 pt-2 pb-4 shrink-0 space-y-2">
+                        <div class="text-[10px] text-slate-400">Bấm "Xác nhận" để xuất kho và trừ tồn. Bấm "Hủy" nếu chưa nhập xong thiết bị.</div>
+                        <div class="flex gap-2">
+                            <button type="button" id="expConfirmCancel" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold">Hủy</button>
+                            <button type="button" id="expConfirmOk" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold">Xác nhận xuất kho</button>
+                        </div>
+                    </div>
+                </div>`;
+            const close = () => { m.classList.add('hidden'); m.classList.remove('flex'); };
+            m.onclick = e => { if (e.target === m) close(); };
+            document.getElementById('expConfirmCancel').onclick = close;
+            document.getElementById('expConfirmOk').onclick = () => { close(); submitExportVoucher(true); };
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+
+        function submitExportVoucher(confirmed = false) {
+            if (confirmed !== true) confirmed = false;
             if (!can('export')) return denyToast('Chức vụ của bạn không được lập phiếu xuất kho!');
             const showName = (document.getElementById('expShowName')?.value || '').trim();
             const client = (document.getElementById('expClient')?.value || '').trim();
@@ -2957,9 +3138,10 @@ function writeLogs_(ss, list) {
             }
 
             const cartTotal = exportCart.reduce((sum, c) => sum + Number(c.qty || 0), 0);
-            const cartLines = exportCart.slice(0, 10).map(c => `• ${c.code} ${c.name}: ${c.qty} ${c.unit}`).join('\n');
-            const cartMore = exportCart.length > 10 ? `\n… và ${exportCart.length - 10} mã khác` : '';
-            if (!confirm(`XÁC NHẬN XUẤT KHO?\n\nShow: ${showName}\nKhách hàng: ${client}\nNgười nhận: ${receiver}\nThủ kho giao: ${deliverer}\nNgày xuất: ${fmtDateVN(outDate)} • Trả dự kiến: ${fmtDateVN(returnDate)}\n\nTổng: ${exportCart.length} mã / ${cartTotal} thiết bị\n${cartLines}${cartMore}\n\nBấm OK để xuất kho và trừ tồn.\nBấm Hủy nếu chưa nhập xong thiết bị.`)) return;
+            if (!confirmed) {
+                openExportConfirmModal({ showName, client, receiver, deliverer, outDate, returnDate, note, cartTotal });
+                return;
+            }
             const seq = Date.now().toString(36).toUpperCase().slice(-5);
             const showCode = `PX-${new Date().getFullYear()}-${seq}`;
             const stamp = nowFormatted();
@@ -3517,6 +3699,8 @@ function writeLogs_(ss, list) {
                     prog.complete ? 'success' : 'warning');
                 renderImportShowSelect();
                 renderDashboard();
+                // Tự động lưu phiếu in xuất kho lên Google Drive khi thu hồi về kho
+                autoUploadVoucherPdfToDrive(show.code);
             } finally {
                 importSubmitting = false;
             }
@@ -5143,6 +5327,84 @@ function writeLogs_(ss, list) {
             }
         }
 
+        // Chụp vùng in hiện tại thành chuỗi PDF base64 (dùng chung cho tải về & upload Drive)
+        async function capturePrintAreaPdfBase64() {
+            const area = document.getElementById('printArea');
+            if (!area || !area.innerHTML.trim()) throw new Error('Chưa có phiếu để xuất PDF.');
+            const { jsPDF } = window.jspdf;
+            const canvas = await html2canvas(area, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+            const imgData = canvas.toDataURL('image/jpeg', 0.92);
+            const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            const pageW = pdf.internal.pageSize.getWidth();
+            const pageH = pdf.internal.pageSize.getHeight();
+            const margin = 6;
+            const maxW = pageW - margin * 2;
+            const imgH = canvas.height * maxW / canvas.width;
+            let remaining = imgH, position = 0;
+            pdf.addImage(imgData, 'JPEG', margin, margin, maxW, imgH);
+            remaining -= (pageH - margin * 2);
+            while (remaining > 0) {
+                position -= (pageH - margin * 2);
+                pdf.addPage();
+                pdf.addImage(imgData, 'JPEG', margin, position, maxW, imgH);
+                remaining -= (pageH - margin * 2);
+            }
+            return pdf.output('datauristring').split(',')[1] || '';
+        }
+
+        // Tự động lưu phiếu xuất kho lên Google Drive khi thu hồi về kho:
+        // dựng lại phiếu in trong vùng in ẩn, chụp PDF rồi đẩy lên Drive qua Apps Script.
+        async function autoUploadVoucherPdfToDrive(showCode) {
+            try {
+                const show = appState.showTickets.find(s => s.code === showCode);
+                if (!show) return;
+                const url = (appState.gasUrl || '').trim();
+                if (!isOnline || !url || !authToken) return;
+                if (!window.jspdf || typeof html2canvas === 'undefined') return;
+
+                // Lưu lại nội dung vùng in đang mở (nếu có) để không làm mất phiếu người dùng đang xem
+                const printArea = document.getElementById('printArea');
+                const prevHtml = printArea ? printArea.innerHTML : '';
+                const prevTitle = (document.getElementById('pdfModalTitle')?.textContent || '').trim();
+                const modal = document.getElementById('pdfPreviewModal');
+                const modalWasHidden = !modal || modal.classList.contains('hidden');
+
+                openExportVoucherPrint(showCode);
+                showToast(`Đang tạo PDF phiếu ${showCode} để lưu Drive...`, 'info');
+                const b64 = await capturePrintAreaPdfBase64();
+                const safeCode = String(showCode).replace(/[^A-Za-z0-9\-]+/g, '_');
+                if (printArea) printArea.innerHTML = prevHtml;
+                const t = document.getElementById('pdfModalTitle');
+                if (t) t.textContent = prevTitle;
+                if (modalWasHidden && modal) modal.classList.add('hidden');
+
+                if (!b64) return;
+                showToast(`Đang lưu phiếu ${showCode} lên Google Drive...`, 'info');
+                const res = await fetch(url, {
+                    method: 'POST', redirect: 'follow',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'uploadVoucherPdf', token: authToken,
+                        name: `Phieu_xuat_${safeCode}_${todayIso().replaceAll('-', '')}_${String(Date.now()).slice(-4)}`,
+                        voucherCode: showCode, voucherName: show.name || '',
+                        data: b64
+                    })
+                });
+                const j = JSON.parse(await res.text());
+                if (j.authError) authToken = '';
+                if (j.ok && j.url) {
+                    show.driveVoucherUrl = j.url;
+                    saveStateToStorage();
+                    playFeedbackSound('success');
+                    showToast(`Đã lưu phiếu ${showCode} lên Google Drive.`, 'success');
+                } else if (j.ok === false) {
+                    showToast(`Không lưu được phiếu lên Drive: ${j.error || 'lỗi không rõ'}.`, 'warning');
+                }
+            } catch (_) {
+                showToast('Không lưu được phiếu xuất lên Drive (sẽ thử lại ở lần thu hồi sau).', 'warning');
+            }
+        }
+
         // =========================================================================
         // 12. CAMERA QUÉT MÃ QR / BARCODE & CHỤP ẢNH ĐỐI SOÁT
         // =========================================================================
@@ -5546,8 +5808,8 @@ function writeLogs_(ss, list) {
                         code: String(r['Mã phiếu'] || r.code || '').trim(),
                         name: String(r['Tên show / Sự kiện'] || r.name || '').trim(),
                         client: String(r['Khách hàng'] || r.client || '').trim(),
-                        outDate: String(r['Ngày xuất kho'] || r.outDate || '').trim(),
-                        returnDate: String(r['Ngày trả dự kiến'] || r.returnDate || '').trim(),
+                        outDate: dayVN(r['Ngày xuất kho'] || r.outDate),
+                        returnDate: dayVN(r['Ngày trả dự kiến'] || r.returnDate),
                         actualReturnDate: normalizeStampToVN(String(r['Ngày trả thực tế'] || r.actualReturnDate || '').trim()),
                         returnedAtFull: normalizeStampToVN(String(r['Giờ nhập kho'] || r.returnedAtFull || '').trim()),
                         status: String(r['Trạng thái'] || r.status || 'Đang đi show').trim(),
