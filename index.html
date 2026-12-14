@@ -1682,7 +1682,15 @@ function writeLogs_(ss, list) {
                 'Khu C - Kệ Dây Tải & Tủ Điện': 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'
             };
             (appState.devices || []).forEach(d => {
-                if (zoneMap[d.location]) d.location = zoneMap[d.location];
+                // Chuẩn hóa khoảng trắng thừa, rồi gom về đúng 4 khu A/B/C/D theo chữ cái khu
+                let loc = String(d.location || '').replace(/\s+/g, ' ').trim();
+                if (!loc) return;
+                if (zoneMap[loc]) loc = zoneMap[loc];
+                else {
+                    const m = loc.match(/^khu\s*([a-d])\b/i);
+                    if (m) loc = DEFAULT_KHO_LOCATIONS['ABCD'.indexOf(m[1].toUpperCase())];
+                }
+                if (loc !== d.location) d.location = loc;
             });
         }
 
@@ -2212,8 +2220,36 @@ function writeLogs_(ss, list) {
             showToast(`Xin chào ${staff.name} (${staff.role})`, 'success');
 
             if (isOnline && appState.gasUrl) {
-                pullLatestFromSheets(true);
+                freshPullFromSheets();
             }
+        }
+
+        // Mỗi lần mở app (1 lần / phiên): bỏ dữ liệu cũ kẹt trên máy rồi kéo bản mới từ Sheets.
+        // An toàn: bỏ qua nếu còn thao tác chưa đồng bộ; nếu kéo lỗi thì khôi phục lại dữ liệu cũ.
+        async function freshPullFromSheets() {
+            let done = false;
+            try { done = sessionStorage.getItem('skm_fresh_done') === '1'; } catch (_) {}
+            if (done || appState.pendingOps.length > 0 || syncInProgress) {
+                return pullLatestFromSheets(true);
+            }
+            const backup = JSON.stringify(appState);
+            appState.devices = [];
+            appState.showTickets = [];
+            appState.txDetails = [];
+            appState.repairTickets = [];
+            appState.auditRecords = [];
+            await pullLatestFromSheets(true);
+            if (appState.devices.length === 0 || appState.lastSyncError) {
+                // Kéo thất bại -> trả lại dữ liệu cũ, thử lại ở lần đăng nhập sau
+                appState = JSON.parse(backup);
+                saveStateToStorage();
+                refreshVisibleView();
+                return;
+            }
+            try { sessionStorage.setItem('skm_fresh_done', '1'); } catch (_) {}
+            migrateWarehouseZones();
+            saveStateToStorage();
+            refreshVisibleView();
         }
 
         function logout() {
@@ -5948,6 +5984,7 @@ function writeLogs_(ss, list) {
                 }).filter(l => l.action);
             }
 
+            migrateWarehouseZones();
             populateWarehouseDropdowns();
             syncDeviceNamesAcrossRecords();
         }
