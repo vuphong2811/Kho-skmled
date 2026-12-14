@@ -199,7 +199,7 @@
                                 <i data-lucide="package" class="w-4 h-4 text-sky-400"></i>
                             </div>
                             <div id="kpiTotal" class="text-xl font-mono font-extrabold text-white mt-1">0</div>
-                            <div id="kpiSkuCount" class="text-[10px] text-sky-400 mt-0.5">68 mã thiết bị</div>
+                            <div id="kpiSkuCount" class="text-[10px] text-sky-400 mt-0.5">0 mã thiết bị</div>
                         </div>
 
                         <div class="bg-slate-850 border border-emerald-500/30 rounded-2xl p-3">
@@ -441,7 +441,7 @@
                         <button type="button" id="subBtn-reports" onclick="switchSubCatalog('reports')" class="py-2 rounded-xl text-slate-400 font-bold">Báo Cáo</button>
                     </div>
 
-                    <!-- Sub-view 5A: 68 Thiết Bị -->
+                    <!-- Sub-view 5A: Thiết Bị -->
                     <div id="subView-devices" class="space-y-2.5">
                         <div class="flex items-center gap-1.5">
                             <input type="text" id="catalogSearchInput" oninput="renderCatalogList()" placeholder="Tìm mã SKM, tên thiết bị, thông số..." class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white">
@@ -637,7 +637,8 @@
                     </div>
                     <div class="col-span-2">
                         <label class="text-slate-400 block mb-1">Vị trí kho</label>
-                        <select id="devLocation" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></select>
+                        <select id="devLocation" onchange="syncDevLocationNew()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"></select>
+                        <input type="text" id="devLocationNew" maxlength="80" placeholder="Nhập tên khu vực mới..." class="hidden mt-1.5 w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
                     </div>
                     <div class="col-span-2">
                         <label class="text-slate-400 block mb-1">Thông số kỹ thuật</label>
@@ -1506,14 +1507,8 @@ function writeLogs_(ss, list) {
 
         // =========================================================================
         // 2. DỮ LIỆU GỐC CHUẨN 100% TỪ "XUẤT NHẬP KHO SKMLED"
-        //    (4 KHU VỰC KHO THỰC TẾ, 10 NHÂN SỰ & 68 THIẾT BỊ SKM-001 -> SKM-068)
+        //    (10 NHÂN SỰ MẶC ĐỊNH; THIẾT BỊ & KHU VỰC KHO ĐỒNG BỘ TỪ GOOGLE SHEETS)
         // =========================================================================
-        const DEFAULT_KHO_LOCATIONS = [
-            'Khu A - Kệ LED Outdoor/Indoor',
-            'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED',
-            'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện',
-            'Khu D - Bãi Khung Trụ Sắt'
-        ];
 
         const DEFAULT_STAFF = [
             { id: 'USR-01', email: 'vuphong2811@gmail.com', name: 'Hà Vũ Phong', role: 'Quản lý', phone: '', status: 'Đang làm việc', note: '', pin: '' },
@@ -1528,100 +1523,9 @@ function writeLogs_(ss, list) {
             { id: 'USR-10', email: 'quan@skmled.vn', name: 'Quân Nhân Viên', role: 'Nhân viên', phone: '', status: 'Đang làm việc', note: '', pin: '' }
         ];
 
+        // Không còn nạp sẵn thiết bị mặc định: danh mục lấy hoàn toàn từ Google Sheets
         function buildDefaultDevices() {
-            const raw = [
-                // Khu A - Kệ LED Outdoor/Indoor (3 mã)
-                ['SKM-001', 'LED P4 OUTDOOR thùng đen', 'LED P4 OUTDOOR', 'KT: 110*73*62(110*145*62), 120kg, 113100W, 487.5A, 195m', 'Thùng', 65, 'Khu A - Kệ LED Outdoor/Indoor'],
-                ['SKM-002', 'LED P4 OUTDOOR thùng cam', 'LED P4 OUTDOOR', '120kg, 99180W, 427.5A, 171m', 'Thùng', 57, 'Khu A - Kệ LED Outdoor/Indoor'],
-                ['SKM-003', 'LED P3.91 InDoor', 'LED P3.91 INDOOR', '85kg, 100m', 'Thùng', 50, 'Khu A - Kệ LED Outdoor/Indoor'],
-                // Khu B - Tủ Kỹ Thuật/Phụ Tùng LED (13 mã Đồ Kỹ Thuật)
-                ['SKM-004', 'EC40', 'ĐỒ KỸ THUẬT', '', 'Cái', 2, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-005', '750H', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-006', 'MT 700', 'ĐỒ KỸ THUẬT', '', 'Cái', 9, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-007', 'W2000', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-008', '605S', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-009', 'Vc4', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-010', 'Bộ Quang 18Gb', 'ĐỒ KỸ THUẬT', '', 'Bộ', 2, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-011', 'Bộ Quang HDMI HOLINK', 'ĐỒ KỸ THUẬT', '', 'Bộ', 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-012', 'Bộ Quang SDI HOLINK', 'ĐỒ KỸ THUẬT', '', 'Bộ', 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-013', 'Cue', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-014', 'Tivi', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-015', 'Box FPT', 'ĐỒ KỸ THUẬT', '', 'Cái', 1, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-016', 'Ổ Điện', 'ĐỒ KỸ THUẬT', '', 'Cái', 6, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                // Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện (22 mã)
-                ['SKM-017', 'Dây Nguồn Cầu LED Outdoor P4', 'DÂY NGUỒN LED', '', 'Sợi', 660, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-018', 'Dây Nguồn Cầu LED Indoor P3', 'DÂY NGUỒN LED', '', 'Sợi', 295, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-019', 'Dây Nguồn Cầu LED 1,2m (2 Đầu Xanh)', 'DÂY NGUỒN LED', '', 'Sợi', 11, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-020', 'Dây Nguồn Cầu LED 1,2m (2 Đầu Trắng)', 'DÂY NGUỒN LED', '', 'Sợi', 9, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-021', 'Dây Nguồn Cái LED (Đầu Xanh)', 'DÂY NGUỒN LED', '', 'Sợi', 32, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-022', 'Dây Nguồn Cái LED (Đầu Trắng)', 'DÂY NGUỒN LED', '', 'Sợi', 12, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-023', 'Dây Tín Hiệu Ngắn 1m (Đen mới)', 'DÂY MẠNG CẦU LED', '', 'Sợi', 700, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-024', 'Dây Tín Hiệu Ngắn 2m (Đen mới)', 'DÂY MẠNG CẦU LED', '', 'Sợi', 100, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-025', 'Dây Tín Hiệu Ngắn 1m (Xanh cũ)', 'DÂY MẠNG CẦU LED', '', 'Sợi', 210, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-026', 'Dây Tín Hiệu Dài 100m', 'DÂY MẠNG', '', 'Sợi', 18, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-027', 'Dây Tín Hiệu Dài 50m', 'DÂY MẠNG', '', 'Sợi', 0, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-028', 'Dây Tín Hiệu Dài 20m', 'DÂY MẠNG', '', 'Sợi', 15, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-029', 'Dây Nguồn Nối 15m', 'Dây Nguồn Nối', '', 'Sợi', 20, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-030', 'Dây Nguồn Nối 50m', 'Dây Nguồn Nối', '', 'Sợi', 4, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-031', 'Dây Tải 5x10mm - 50m', 'DÂY TẢI ĐIỆN', '', 'Sợi', 2, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-032', 'Dây Tải 5x16mm - 100m', 'DÂY TẢI ĐIỆN', '', 'Sợi', 1, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-033', 'Dây tải 1x50mm - 50m (Cam)', 'DÂY TẢI ĐIỆN', '', 'Sợi', 4, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-034', 'Dây Tải 5x6mm - 25m', 'DÂY TẢI ĐIỆN', '', 'Sợi', 1, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-035', 'Dây tải 4x16mm - 30m', 'DÂY TẢI ĐIỆN', '', 'Sợi', 2, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-036', 'Tủ Điện 11*16a', 'TỦ ĐIỆN', '', 'Cái', 4, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-037', 'Tủ Điện 10*16a', 'TỦ ĐIỆN', '', 'Cái', 1, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                ['SKM-038', 'Tủ Điện Sắt 12*16a', 'TỦ ĐIỆN', '', 'Cái', 2, 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'],
-                // Khu B - Tủ Kỹ Thuật/Phụ Tùng LED (9 mã Phụ Tùng LED)
-                ['SKM-039', 'Bo P4 Outdoor (2)', 'PHỤ TÙNG LED', '', 'Cái', 20, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-040', 'Bo P4 Outdoor (3)', 'PHỤ TÙNG LED', '', 'Cái', 48, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-041', 'Bo P3 Indoor', 'PHỤ TÙNG LED', '', 'Cái', 0, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-042', 'Card P3 Indoor', 'PHỤ TÙNG LED', '', 'Cái', 0, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-043', 'Card P4 Outdoor', 'PHỤ TÙNG LED', '', 'Cái', 0, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-044', 'Hộp Nguồn Rời P4 Outdoor', 'PHỤ TÙNG LED', '', 'Cái', 10, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-045', 'Nguồn P3 Indoor', 'PHỤ TÙNG LED', '', 'Cái', 0, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-046', 'Khóa Led Outdoor Cánh Bướm', 'PHỤ TÙNG LED', '', 'Cái', 15, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                ['SKM-047', 'Dây Rút Nhựa', 'PHỤ TÙNG LED', '', 'Bịch', 200, 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED'],
-                // Khu D - Bãi Khung Trụ Sắt (21 mã Khung Trụ)
-                ['SKM-048', 'Khung 2m', 'KHUNG TRỤ', '', 'Cây', 19, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-049', 'Khung 1m', 'KHUNG TRỤ', '', 'Cây', 11, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-050', 'Tuýt 3m', 'KHUNG TRỤ', 'Ống Ø49', 'Cây', 40, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-051', 'Xà Gồ 4m', 'KHUNG TRỤ', '', 'Cây', 10, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-052', 'Xà Gồ 2m', 'KHUNG TRỤ', '', 'Cây', 10, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-053', 'Máng Heo', 'KHUNG TRỤ', 'Khóa 22', 'Cái', 50, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-054', 'Cùm U M12x170 (Móng Ngựa)', 'KHUNG TRỤ', 'Khóa 19', 'Cái', 100, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-055', 'Cùm Đôi', 'KHUNG TRỤ', 'Khóa 17', 'Cái', 100, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-056', 'Đế 2m', 'KHUNG TRỤ', '', 'Cái', 6, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-057', 'Đế 1m', 'KHUNG TRỤ', '', 'Cái', 2, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-058', 'Đôn Chân Đế', 'KHUNG TRỤ', '40*30*20', 'Cái', 6, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-059', 'Chân Chổi', 'KHUNG TRỤ', 'Khóa 17', 'Cái', 24, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-060', 'Tay Cùm Led mới', 'KHUNG TRỤ', 'Khóa 17', 'Cái', 60, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-061', 'Chân chổi mới', 'KHUNG TRỤ', 'Khóa 19', 'Cái', 35, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-062', 'Dây Rút Sắt', 'KHUNG TRỤ', '', 'Sợi', 300, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-063', 'Cục Đôn Nhựa', 'KHUNG TRỤ', '', 'Cái', 100, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-064', 'Dây Kéo Led', 'KHUNG TRỤ', '', 'Sợi', 1, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-065', 'Ròng Rọc', 'KHUNG TRỤ', '', 'Cái', 1, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-066', 'Bình Chữa Cháy', 'KHUNG TRỤ', '', 'Cái', 5, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-067', 'Mâm Sắt', 'KHUNG TRỤ', '', 'Cái', 6, 'Khu D - Bãi Khung Trụ Sắt'],
-                ['SKM-068', 'Bulon + Tán 10x7', 'KHUNG TRỤ', '', 'Bộ', 500, 'Khu D - Bãi Khung Trụ Sắt']
-            ];
-
-            return raw.map(([code, name, category, specs, unit, total, location]) => ({
-                code,
-                qr: code,
-                name,
-                category,
-                specs,
-                unit,
-                total,
-                outShow: 0,
-                damaged: 0,
-                inStock: total,
-                location,
-                active: true,
-                updatedAt: '10/12/2026 04:00',
-                minStock: 2,
-                photo: ''
-            }));
+            return [];
         }
 
         const SKM_LOGO = 'data:image/png;base64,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';
@@ -1660,7 +1564,7 @@ function writeLogs_(ss, list) {
         let importSubmitting = false;
         let importDetailsCollapsed = false;
         let auditDraftCounts = {};
-        let currentAuditZone = DEFAULT_KHO_LOCATIONS[0];
+        let currentAuditZone = '';
         let qrScannerContext = 'global';
         let html5QrInstance = null;
         let cameraModalTarget = { type: '', id: '' };
@@ -1669,28 +1573,15 @@ function writeLogs_(ss, list) {
         let syncInProgress = false;
         let backgroundSyncTimer = null;
 
+        // Gom các khu vực trùng nhau (khác khoảng trắng thừa, hoa/thường, kiểu gõ dấu tiếng Việt)
         function migrateWarehouseZones() {
-            const zoneMap = {
-                'Khu A - Kệ LED Outdoor': 'Khu A - Kệ LED Outdoor/Indoor',
-                'Khu A - Kệ LED Indoor': 'Khu A - Kệ LED Outdoor/Indoor',
-                'Khu A - LED Outdoor': 'Khu A - Kệ LED Outdoor/Indoor',
-                'Khu A - LED Indoor': 'Khu A - Kệ LED Outdoor/Indoor',
-                'Khu B - Tủ Kỹ Thuật': 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED',
-                'Khu B - Tủ Phụ Tùng LED': 'Khu B - Tủ Kỹ Thuật/Phụ Tùng LED',
-                'Khu C - Kệ Dây Nguồn': 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện',
-                'Khu C - Kệ Dây Tín Hiệu': 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện',
-                'Khu C - Kệ Dây Tải & Tủ Điện': 'Khu C - Kệ Dây Nguồn/Tín Hiệu/Dây Tải & Tủ Điện'
-            };
+            const canon = {};
             (appState.devices || []).forEach(d => {
-                // Chuẩn hóa khoảng trắng thừa, rồi gom về đúng 4 khu A/B/C/D theo chữ cái khu
-                let loc = String(d.location || '').replace(/\s+/g, ' ').trim();
+                const loc = String(d.location || '').normalize('NFC').replace(/\s+/g, ' ').trim();
                 if (!loc) return;
-                if (zoneMap[loc]) loc = zoneMap[loc];
-                else {
-                    const m = loc.match(/^khu\s*([a-d])\b/i);
-                    if (m) loc = DEFAULT_KHO_LOCATIONS['ABCD'.indexOf(m[1].toUpperCase())];
-                }
-                if (loc !== d.location) d.location = loc;
+                const key = loc.toLowerCase();
+                if (!canon[key]) canon[key] = loc;
+                if (d.location !== canon[key]) d.location = canon[key];
             });
         }
 
@@ -1714,7 +1605,7 @@ function writeLogs_(ss, list) {
             if (!Array.isArray(appState.staff) || appState.staff.length === 0) {
                 appState.staff = JSON.parse(JSON.stringify(DEFAULT_STAFF));
             }
-            if (!Array.isArray(appState.devices) || appState.devices.length === 0) {
+            if (!Array.isArray(appState.devices)) {
                 appState.devices = buildDefaultDevices();
             }
             migrateWarehouseZones();
@@ -1728,7 +1619,7 @@ function writeLogs_(ss, list) {
                         role: 'Quản lý',
                         action: 'KHỞI TẠO HỆ THỐNG',
                         target: 'XUẤT NHẬP KHO SKMLED',
-                        detail: 'Nạp chuẩn 68 mã thiết bị (SKM-001..SKM-068) phân bổ 4 khu vực kho và 10 nhân sự (USR-01..USR-10).'
+                        detail: 'Khởi tạo hệ thống: 10 nhân sự (USR-01..USR-10). Thiết bị và khu vực kho đồng bộ từ Google Sheets.'
                     }
                 ];
             }
@@ -1761,17 +1652,16 @@ function writeLogs_(ss, list) {
         }
 
         function getWarehouseZones() {
-            const set = new Set((appState.devices || []).length > 0 ? [] : DEFAULT_KHO_LOCATIONS);
+            const set = new Set();
             (appState.devices || []).forEach(d => {
                 if (d.location && String(d.location).trim()) set.add(String(d.location).trim());
             });
-            const rank = z => { const i = DEFAULT_KHO_LOCATIONS.indexOf(z); return i < 0 ? 999 : i; };
-            return Array.from(set).sort((a, b) => rank(a) - rank(b));
+            return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
         }
 
         function populateWarehouseDropdowns() {
             const zones = getWarehouseZones();
-            if (!zones.includes(currentAuditZone)) currentAuditZone = zones[0] || DEFAULT_KHO_LOCATIONS[0];
+            if (!zones.includes(currentAuditZone)) currentAuditZone = zones[0] || '';
             const exportFilter = document.getElementById('exportZoneFilter');
             if (exportFilter) {
                 const prev = exportFilter.value;
@@ -1794,9 +1684,26 @@ function writeLogs_(ss, list) {
             const devLoc = document.getElementById('devLocation');
             if (devLoc) {
                 const prev = devLoc.value;
-                devLoc.innerHTML = zones.map(z => `<option value="${z}">${z}</option>`).join('');
-                if (prev && zones.includes(prev)) devLoc.value = prev;
+                devLoc.innerHTML = zones.map(z => `<option value="${z}">${z}</option>`).join('') +
+                    '<option value="__NEW__">➕ Khu vực mới...</option>';
+                if (prev && (zones.includes(prev) || prev === '__NEW__')) devLoc.value = prev;
+                syncDevLocationNew();
             }
+        }
+
+        function syncDevLocationNew() {
+            const sel = document.getElementById('devLocation');
+            const inp = document.getElementById('devLocationNew');
+            if (!sel || !inp) return;
+            const isNew = sel.value === '__NEW__';
+            inp.classList.toggle('hidden', !isNew);
+            if (!isNew) inp.value = '';
+        }
+
+        function resetDevLocationNew() {
+            const sel = document.getElementById('devLocation');
+            if (sel && sel.value === '__NEW__' && sel.options.length > 1) sel.selectedIndex = 0;
+            syncDevLocationNew();
         }
 
         // =========================================================================
@@ -3450,6 +3357,7 @@ function writeLogs_(ss, list) {
                             </button>
                         </div>
                         <div class="text-[11px] text-slate-400">Đã xuất: <strong class="text-white">${item.qty}</strong> ${item.unit} • Đã thu hồi: <strong class="text-emerald-400">${alreadyReturned}</strong> • Cần thu hồi: <strong class="text-amber-300">${remaining}</strong>${Number(item.transferredQty || 0) > 0 ? ` • Chuyển show khác: <strong class="text-sky-300">${item.transferredQty}</strong> (${item.transferTo || ""})` : ""}</div>
+                        ${item.note ? `<div class="text-[11px] italic text-amber-200/80">📝 Ghi chú xuất: ${String(item.note).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>` : ''}
                         <div class="grid grid-cols-3 gap-2 pt-1">
                             <div>
                                 <label class="text-[10px] text-emerald-400 block mb-0.5">Về tốt</label>
@@ -4813,6 +4721,7 @@ function writeLogs_(ss, list) {
                                 <div class="min-w-0">
                                     <div class="font-bold text-white truncate"><span class="font-mono text-sky-400">${it.code}</span> ${it.name}</div>
                                     <div class="text-[10px] text-slate-400">Xuất: ${it.qty} • Đã thu hồi/chuyển/mất: ${settled}</div>
+                                    ${it.note ? `<div class="text-[10px] italic text-amber-200/80 truncate">📝 ${String(it.note).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>` : ''}
                                 </div>
                                 <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded ${rem > 0 ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'} shrink-0">Còn: ${rem}</span>
                             </div>
@@ -5098,6 +5007,7 @@ function writeLogs_(ss, list) {
         function openAddDeviceModal() {
             if (!can('deviceEdit')) return denyToast('Chức vụ của bạn không được thêm / sửa thiết bị!');
             populateWarehouseDropdowns();
+            resetDevLocationNew();
             document.getElementById('deviceModalTitle').textContent = 'Thêm Thiết Bị Mới Vào Kho';
             document.getElementById('editDeviceId').value = '';
             const nextNum = String(appState.devices.length + 1).padStart(3, '0');
@@ -5127,6 +5037,7 @@ function writeLogs_(ss, list) {
             document.getElementById('devUnit').value = d.unit;
             document.getElementById('devMinStock').value = d.minStock ?? 2;
             document.getElementById('devLocation').value = d.location;
+            syncDevLocationNew();
             document.getElementById('devSpecs').value = d.specs || '';
             document.getElementById('devInitialQtyWrap').classList.add('hidden');
             document.getElementById('deviceFormModal').classList.remove('hidden');
@@ -5144,7 +5055,12 @@ function writeLogs_(ss, list) {
             const category = document.getElementById('devCategory').value.trim() || 'KHÁC';
             const unit = document.getElementById('devUnit').value.trim() || 'Cái';
             const minStock = Math.max(0, parseInt(document.getElementById('devMinStock').value, 10) || 0);
-            const location = document.getElementById('devLocation').value || DEFAULT_KHO_LOCATIONS[0];
+            let location = document.getElementById('devLocation').value;
+            if (location === '__NEW__') location = (document.getElementById('devLocationNew').value || '').replace(/\s+/g, ' ').trim();
+            if (!location) {
+                showToast('Vui lòng chọn hoặc nhập Vị trí kho!', 'error');
+                return;
+            }
             const specs = document.getElementById('devSpecs').value.trim();
             const stamp = nowFormatted();
 
@@ -5465,7 +5381,7 @@ function writeLogs_(ss, list) {
             document.getElementById('manualQrInput').value = '';
             document.getElementById('qrFallbackOverlay').classList.add('hidden');
 
-            const sampleCodes = ['SKM-001', 'SKM-002', 'SKM-003', 'SKM-004', 'SKM-017', 'SKM-048'];
+            const sampleCodes = (appState.devices || []).slice(0, 6).map(d => d.code);
             document.getElementById('qrMockButtons').innerHTML = sampleCodes.map(c => {
                 const dev = appState.devices.find(d => d.code === c);
                 return `
