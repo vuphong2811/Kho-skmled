@@ -2591,6 +2591,9 @@ function writeLogs_(ss, list) {
                         <button type="button" onclick="setExportQty(10)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-semibold">10</button>
                         <button type="button" onclick="setExportQty(${avail})" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-semibold">Tất cả (${avail})</button>
                     </div>
+                    <input type="text" id="exportNoteInput" maxlength="150" autocomplete="off" placeholder="Ghi chú (VD: dây cũ, thiếu 1 đầu nối...)"
+                        value="${String(inCart && inCart.note || '').replace(/&/g, '&amp;').replace(/\"/g, '&quot;').replace(/</g, '&lt;')}"
+                        class="w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500">
                     <div class="flex gap-2">
                         <button type="button" onclick="closeExportQtyModal()" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold">Hủy</button>
                         <button type="button" onclick="confirmExportQty()" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold">${inCart ? 'Cập nhật' : 'Thêm vào phiếu'}</button>
@@ -2600,6 +2603,11 @@ function writeLogs_(ss, list) {
             m.classList.add('flex');
             const inp = document.getElementById('exportQtyInput');
             inp.addEventListener('keydown', e => {
+                if (e.key === 'Enter') { e.preventDefault(); confirmExportQty(); }
+                else if (e.key === 'Escape') closeExportQtyModal();
+            });
+            const noteInp = document.getElementById('exportNoteInput');
+            if (noteInp) noteInp.addEventListener('keydown', e => {
                 if (e.key === 'Enter') { e.preventDefault(); confirmExportQty(); }
                 else if (e.key === 'Escape') closeExportQtyModal();
             });
@@ -2635,16 +2643,18 @@ function writeLogs_(ss, list) {
             const raw = parseInt(inp.value, 10);
             if (!raw || raw < 1) { showToast('Vui lòng nhập số lượng từ 1 trở lên.', 'warning'); playFeedbackSound('error'); return; }
             if (raw > max) { showToast(`Chỉ còn tối đa ${max} tại kho!`, 'warning'); playFeedbackSound('error'); inp.value = max; return; }
+            const noteEl = document.getElementById('exportNoteInput');
+            const itemNote = noteEl ? noteEl.value.trim() : '';
             closeExportQtyModal();
             if (exportCart.find(c => c.code === code)) {
-                updateExportCartQty(code, raw);
+                updateExportCartQty(code, raw, itemNote);
                 playFeedbackSound('beep');
             } else {
-                addToExportCart(code, raw);
+                addToExportCart(code, raw, itemNote);
             }
         }
 
-        function addToExportCart(code, delta = 1) {
+        function addToExportCart(code, delta = 1, note = '') {
             if (!can('export')) return denyToast('Chức vụ của bạn không được lập phiếu xuất kho!');
             const dev = appState.devices.find(d => d.code === code);
             if (!dev) return;
@@ -2667,7 +2677,8 @@ function writeLogs_(ss, list) {
                     code: dev.code,
                     name: dev.name,
                     unit: dev.unit,
-                    qty: Math.min(avail, Math.max(1, delta))
+                    qty: Math.min(avail, Math.max(1, delta)),
+                    note: note || ''
                 });
             }
             playFeedbackSound('beep');
@@ -2675,13 +2686,14 @@ function writeLogs_(ss, list) {
             renderExportDevicePicker();
         }
 
-        function updateExportCartQty(code, rawVal) {
+        function updateExportCartQty(code, rawVal, note) {
             const dev = appState.devices.find(d => d.code === code);
             const item = exportCart.find(c => c.code === code);
             if (!dev || !item) return;
             const avail = Number(dev.inStock || 0);
             const val = Math.max(1, Math.min(avail, parseInt(rawVal, 10) || 1));
             item.qty = val;
+            if (note !== undefined) item.note = note;
             renderExportCart();
             renderExportDevicePicker();
         }
@@ -2996,7 +3008,7 @@ function writeLogs_(ss, list) {
                     <td class="${bd} p-1.5 text-center">${dev.unit || it.unit || ''}</td>
                     <td class="${bd} p-1.5 text-right font-mono font-bold">${it.qty}</td>
                     <td class="${bd} p-1.5">${dev.location || ''}</td>
-                    <td class="${bd} p-1.5"></td>
+                    <td class="${bd} p-1.5">${String(it.note || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</td>
                 </tr>`;
             }).join('');
             const sign = (title, name) => `<div class="text-center"><div class="font-bold">${title}</div><div class="text-[10px] italic">(Ký, ghi rõ họ tên)</div><div class="h-16"></div><div class="font-semibold">${name || ''}</div></div>`;
@@ -3080,6 +3092,7 @@ function writeLogs_(ss, list) {
                         <div class="min-w-0 flex-1">
                             <span class="font-mono font-bold text-amber-300">${c.code}</span>
                             <span class="text-white font-semibold ml-1 truncate">${c.name}</span>
+                            ${c.note ? `<div class="text-[10px] italic text-amber-200/80 truncate">📝 ${String(c.note).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>` : ''}
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             <input type="number" min="1" max="${max}" value="${c.qty}" onchange="updateExportCartQty('${c.code}', this.value)"
@@ -3111,6 +3124,7 @@ function writeLogs_(ss, list) {
                     <div class="flex-1 min-w-0">
                         <span class="font-mono font-bold text-amber-300 text-[11px]">${esc(c.code)}</span>
                         <span class="text-white text-xs font-semibold ml-1">${esc(c.name)}</span>
+                        ${c.note ? `<div class="text-[10px] italic text-amber-200/80">📝 ${esc(c.note)}</div>` : ''}
                     </div>
                     <span class="shrink-0 text-xs font-mono font-bold text-white">${c.qty} <span class="text-[10px] text-slate-400 font-normal">${esc(c.unit)}</span></span>
                 </div>`).join('');
@@ -3222,7 +3236,7 @@ function writeLogs_(ss, list) {
                 actualReturnDate: '',
                 status: 'Đang đi show',
                 manager: currentUser ? currentUser.name : deliverer,
-                items: exportCart.map(c => ({ code: c.code, name: c.name, unit: c.unit, qty: c.qty, returnedQty: 0 })),
+                items: exportCart.map(c => ({ code: c.code, name: c.name, unit: c.unit, qty: c.qty, returnedQty: 0, note: c.note || '' })),
                 note,
                 updatedAt: stamp,
                 deliverer,
