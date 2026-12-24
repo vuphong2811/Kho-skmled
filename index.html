@@ -441,11 +441,12 @@
 
                 <!-- TAB 5: DANH MỤC 68 THIẾT BỊ, ĐỒNG BỘ SHEETS, NHẬT KÝ & BÁO CÁO -->
                 <section id="tab-catalog" class="hidden space-y-3">
-                    <div class="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800 text-[11px]">
+                    <div class="grid grid-cols-5 gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800 text-[11px]">
                         <button type="button" id="subBtn-devices" onclick="switchSubCatalog('devices')" class="py-2 rounded-xl bg-slate-800 text-sky-400 font-bold">Thiết Bị</button>
                         <button type="button" id="subBtn-sync" onclick="switchSubCatalog('sync')" class="py-2 rounded-xl text-slate-400 font-bold">Sheets</button>
                         <button type="button" id="subBtn-logs" onclick="switchSubCatalog('logs')" class="py-2 rounded-xl text-slate-400 font-bold">Nhật Ký</button>
                         <button type="button" id="subBtn-reports" onclick="switchSubCatalog('reports')" class="py-2 rounded-xl text-slate-400 font-bold">Báo Cáo</button>
+                        <button type="button" id="subBtn-utils" onclick="switchSubCatalog('utils')" class="py-2 rounded-xl text-slate-400 font-bold">Tiện Ích</button>
                     </div>
 
                     <!-- Sub-view 5A: Thiết Bị -->
@@ -518,6 +519,69 @@
                                 <i data-lucide="printer" class="w-4 h-4"></i>
                                 <span>Xem & In Biên Bản Tổng Hợp (PDF)</span>
                             </button>
+                        </div>
+                    </div>
+
+                    <!-- Sub-view 5E: Tiện Ích -->
+                    <div id="subView-utils" class="hidden space-y-3 text-xs">
+                        <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+                            <div>
+                                <h3 class="font-bold text-amber-300 text-sm">Giấy đề nghị tạm ứng (chi phí đi show)</h3>
+                                <p class="text-[11px] text-slate-400 mt-0.5">Điền thông tin, app tự tính thành tiền, tổng tiền và số tiền bằng chữ, rồi xem / in / lưu PDF theo mẫu.</p>
+                            </div>
+
+                            <div class="space-y-1">
+                                <label class="text-slate-400 block">Lấy thông tin từ phiếu xuất show (không bắt buộc)</label>
+                                <select id="tuShowPick" onchange="tuPickShow()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></select>
+                            </div>
+
+                            <div class="text-[11px] font-bold text-slate-300 pt-1">I. Thông tin đề nghị</div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="col-span-2"><label class="text-slate-400 block mb-0.5">Tên công ty / đơn vị</label><input id="tuCompany" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                <div><label class="text-slate-400 block mb-0.5">Bộ phận</label><input id="tuDept" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                <div><label class="text-slate-400 block mb-0.5">Kính gửi</label><input id="tuTo" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                <div><label class="text-slate-400 block mb-0.5">Họ và tên</label><input id="tuName" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                <div><label class="text-slate-400 block mb-0.5">Số điện thoại</label><input id="tuPhone" type="tel" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                <div class="col-span-2"><label class="text-slate-400 block mb-0.5">Chức danh / Vị trí</label><input id="tuTitle" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                <div class="col-span-2"><label class="text-slate-400 block mb-0.5">Tên chương trình / Show *</label><input id="tuShow" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                <div class="col-span-2"><label class="text-slate-400 block mb-0.5">Địa điểm tổ chức</label><input id="tuPlace" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                <div><label class="text-slate-400 block mb-0.5">Thực hiện từ ngày</label><input id="tuFrom" type="date" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                <div><label class="text-slate-400 block mb-0.5">Đến ngày</label><input id="tuToDate" type="date" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                <div class="col-span-2"><label class="text-slate-400 block mb-0.5">Hạn hoàn ứng</label><input id="tuDue" type="date" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                            </div>
+
+                            <div class="text-[11px] font-bold text-slate-300 pt-1">II. Dự trù chi phí tạm ứng</div>
+                            <div id="tuItems" class="space-y-2" oninput="tuOnItemInput(event)" onclick="tuOnItemClick(event)"></div>
+                            <button type="button" onclick="tuAddItem()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 font-bold">+ Thêm hạng mục</button>
+                            <div class="bg-slate-900 border border-amber-500/30 rounded-xl p-2.5 space-y-1">
+                                <div class="flex items-center justify-between"><span class="font-bold text-slate-200">TỔNG CỘNG TẠM ỨNG</span><span id="tuTotal" class="font-mono font-extrabold text-amber-300 text-sm">0 đ</span></div>
+                                <div id="tuWords" class="text-[11px] italic text-slate-400">Số tiền bằng chữ: không đồng.</div>
+                            </div>
+
+                            <div class="text-[11px] font-bold text-slate-300 pt-1">III. Hình thức nhận tiền</div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="col-span-2"><label class="text-slate-400 block mb-0.5">Hình thức nhận</label>
+                                    <select id="tuMethod" onchange="tuSyncMethod()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"><option>Chuyển khoản</option><option>Tiền mặt</option></select></div>
+                                <div id="tuBankBox" class="col-span-2 grid grid-cols-2 gap-2">
+                                    <div><label class="text-slate-400 block mb-0.5">Số tài khoản</label><input id="tuAcc" type="text" inputmode="numeric" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                    <div><label class="text-slate-400 block mb-0.5">Ngân hàng</label><input id="tuBank" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                    <div class="col-span-2"><label class="text-slate-400 block mb-0.5">Chủ tài khoản</label><input id="tuOwner" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                </div>
+                            </div>
+
+                            <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+                                <input type="checkbox" id="tuAutoDrive" checked class="rounded bg-slate-900 border-slate-600">
+                                <span>Tự lưu PDF lên Google Drive khi tạo phiếu</span>
+                            </label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button type="button" onclick="tuResetForm()" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">Làm mới</button>
+                                <button type="button" onclick="tuCreateSlip()" class="col-span-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">Tạo phiếu / In / Lưu PDF</button>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+                            <div class="font-bold text-slate-200">Phiếu tạm ứng đã tạo trên máy này</div>
+                            <div id="tuSlipList" class="space-y-2"></div>
                         </div>
                     </div>
                 </section>
@@ -1128,7 +1192,7 @@ function doPost(e) {
       const blob = Utilities.newBlob(Utilities.base64Decode(payload.data), 'application/pdf', (payload.name || 'phieu') + '.pdf');
       const file = folder.createFile(blob);
       file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-      const voucherLabel = payload.voucherType === 'nhap' ? 'Phiếu nhập kho' : 'Phiếu xuất kho';
+      const voucherLabel = payload.voucherType === 'nhap' ? 'Phiếu nhập kho' : (payload.voucherType === 'tamung' ? 'Giấy đề nghị tạm ứng' : 'Phiếu xuất kho');
       logRow_(ss, tk, 'LƯU PHIẾU DRIVE', payload.voucherCode || '', voucherLabel + ' "' + (payload.voucherName || '') + '" đã lưu lên Drive: ' + file.getName());
       return jsonOut_({ ok: true, url: file.getUrl(), by: tk.name });
     }
@@ -4450,7 +4514,7 @@ function writeLogs_(ss, list) {
         // 11. DANH MỤC 68 THIẾT BỊ, NHẬT KÝ & BÁO CÁO CSV / PDF
         // =========================================================================
         function switchSubCatalog(sub) {
-            ['devices', 'sync', 'logs', 'reports'].forEach(k => {
+            ['devices', 'sync', 'logs', 'reports', 'utils'].forEach(k => {
                 const btn = document.getElementById(`subBtn-${k}`);
                 const view = document.getElementById(`subView-${k}`);
                 if (!btn || !view) return;
@@ -4466,6 +4530,383 @@ function writeLogs_(ss, list) {
             else if (sub === 'sync') updateSyncStatusUI();
             else if (sub === 'logs') renderAuditLogs();
             else if (sub === 'reports') renderLossReport();
+            else if (sub === 'utils') renderUtilsTab();
+        }
+
+
+        // =========================================================================
+        // TIỆN ÍCH: GIẤY ĐỀ NGHỊ TẠM ỨNG (CHI PHÍ ĐI SHOW)
+        // =========================================================================
+        const TU_STORAGE_KEY = 'skmled_tamung_v1';
+        const TU_DEFAULT_ITEMS = [
+            { cat: 'Di chuyển / Vận chuyển', desc: 'Vé xe / máy bay, taxi, xăng xe chở thiết bị', unit: 'Chuyến', qty: 1, price: 0, note: '' },
+            { cat: 'Lưu trú', desc: 'Khách sạn / nhà nghỉ theo lịch show', unit: 'Đêm', qty: 1, price: 0, note: '' },
+            { cat: 'Ăn uống / Công tác phí', desc: 'Phụ cấp ăn uống theo ngày công tác', unit: 'Ngày', qty: 1, price: 0, note: '' },
+            { cat: 'Vật tư / Phụ kiện phát sinh', desc: 'Dây tín hiệu, pin, băng keo gaffer, đầu chuyển...', unit: 'Gói', qty: 1, price: 0, note: '' },
+            { cat: 'Nhân công hỗ trợ / Bốc xếp', desc: 'Hỗ trợ setup / tháo dỡ thiết bị (nếu có)', unit: 'Người', qty: 0, price: 0, note: '' },
+            { cat: 'Chi phí dự phòng', desc: 'Phát sinh khẩn cấp tại hiện trường', unit: 'Gói', qty: 1, price: 0, note: '' },
+            { cat: '', desc: '', unit: '', qty: 0, price: 0, note: '' },
+            { cat: '', desc: '', unit: '', qty: 0, price: 0, note: '' }
+        ];
+        let tuItems = [];
+        let tuReady = false;
+
+        function tuLoadStore() {
+            try { return JSON.parse(localStorage.getItem(TU_STORAGE_KEY) || '{}') || {}; } catch (_) { return {}; }
+        }
+        function tuSaveStore(st) {
+            try { localStorage.setItem(TU_STORAGE_KEY, JSON.stringify(st)); } catch (_) {}
+        }
+
+        // Đọc số tiền thành chữ tiếng Việt (tới hàng trăm tỷ)
+        function vndToWords(n) {
+            n = Math.round(Number(n) || 0);
+            if (n <= 0) return 'Không đồng';
+            if (n >= 1e12) return n.toLocaleString('vi-VN') + ' đồng';
+            const dg = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
+            const triple = (num, full) => {
+                const tr = Math.floor(num / 100), ch = Math.floor((num % 100) / 10), dv = num % 10;
+                const out = [];
+                if (tr > 0 || full) out.push(dg[tr] + ' trăm');
+                if (ch > 1) {
+                    out.push(dg[ch] + ' mươi');
+                    if (dv === 1) out.push('mốt'); else if (dv === 5) out.push('lăm'); else if (dv > 0) out.push(dg[dv]);
+                } else if (ch === 1) {
+                    out.push('mười');
+                    if (dv === 5) out.push('lăm'); else if (dv > 0) out.push(dg[dv]);
+                } else if (dv > 0) {
+                    if (tr > 0 || full) out.push('lẻ');
+                    out.push(dg[dv]);
+                }
+                return out.join(' ');
+            };
+            const units = ['', 'nghìn', 'triệu', 'tỷ'];
+            const groups = [];
+            while (n > 0) { groups.push(n % 1000); n = Math.floor(n / 1000); }
+            const parts = [];
+            for (let i = groups.length - 1; i >= 0; i--) {
+                if (groups[i] === 0) continue;
+                parts.push((triple(groups[i], i < groups.length - 1) + ' ' + units[i]).trim());
+            }
+            const text = parts.join(' ').replace(/\s+/g, ' ').trim();
+            return text.charAt(0).toUpperCase() + text.slice(1) + ' đồng';
+        }
+
+        function tuMoney(v) { return Number(v || 0).toLocaleString('vi-VN'); }
+
+        function tuLineAmount(it) { return Math.max(0, Number(it.qty) || 0) * Math.max(0, Number(it.price) || 0); }
+        function tuTotalAmount() { return tuItems.reduce((sum, it) => sum + tuLineAmount(it), 0); }
+
+        function renderUtilsTab() {
+            const st = tuLoadStore();
+            if (!tuReady) {
+                const pf = st.profile || {};
+                const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+                set('tuCompany', pf.company || 'SKM LED');
+                set('tuDept', pf.dept || 'Sản xuất / Kỹ thuật Show');
+                set('tuTo', pf.to || 'Ban Giám đốc / Bộ phận Kế toán / Producer');
+                set('tuName', pf.name || (currentUser ? currentUser.name : ''));
+                set('tuPhone', pf.phone || '');
+                set('tuTitle', pf.title || 'Kỹ thuật viên Visual / AV');
+                set('tuMethod', pf.method || 'Chuyển khoản');
+                set('tuAcc', pf.acc || '');
+                set('tuBank', pf.bank || '');
+                set('tuOwner', pf.owner || '');
+                tuItems = TU_DEFAULT_ITEMS.map(x => ({ ...x }));
+                tuReady = true;
+            }
+            const pick = document.getElementById('tuShowPick');
+            if (pick) {
+                const prev = pick.value;
+                pick.innerHTML = '<option value="">-- Nhập tay --</option>' +
+                    appState.showTickets.map(sh => `<option value="${escReceipt(sh.code)}">${escReceipt(sh.code)} - ${escReceipt(sh.name)}</option>`).join('');
+                if (prev) pick.value = prev;
+            }
+            tuSyncMethod();
+            tuRenderItems();
+            tuRenderSlipList();
+        }
+
+        function tuPickShow() {
+            const code = document.getElementById('tuShowPick')?.value;
+            const sh = appState.showTickets.find(x => x.code === code);
+            if (!sh) return;
+            document.getElementById('tuShow').value = sh.name || '';
+            if (sh.outDate) document.getElementById('tuFrom').value = sh.outDate;
+            if (sh.returnDate) document.getElementById('tuToDate').value = sh.returnDate;
+        }
+
+        function tuSyncMethod() {
+            const m = document.getElementById('tuMethod')?.value;
+            const box = document.getElementById('tuBankBox');
+            if (box) box.classList.toggle('hidden', m !== 'Chuyển khoản');
+        }
+
+        function tuRenderItems() {
+            const box = document.getElementById('tuItems');
+            if (!box) return;
+            const c = 'w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500';
+            box.innerHTML = tuItems.map((it, i) => `
+                <div class="rounded-xl bg-slate-900 border border-slate-800 p-2 space-y-1.5" data-i="${i}">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[10px] font-mono text-slate-500 w-5 shrink-0">#${i + 1}</span>
+                        <input data-f="cat" type="text" value="${escReceipt(it.cat)}" placeholder="Hạng mục chi phí" class="${c} flex-1">
+                        <button type="button" data-rm="${i}" class="px-2 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 font-bold shrink-0">✕</button>
+                    </div>
+                    <input data-f="desc" type="text" value="${escReceipt(it.desc)}" placeholder="Diễn giải chi tiết" class="${c}">
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <div><label class="text-[9px] text-slate-500">ĐVT</label><input data-f="unit" type="text" value="${escReceipt(it.unit)}" class="${c}"></div>
+                        <div><label class="text-[9px] text-slate-500">SL</label><input data-f="qty" type="number" min="0" inputmode="decimal" value="${Number(it.qty) || 0}" class="${c} font-mono"></div>
+                        <div class="col-span-2"><label class="text-[9px] text-slate-500">Đơn giá (VNĐ)</label><input data-f="price" type="number" min="0" inputmode="numeric" value="${Number(it.price) || 0}" class="${c} font-mono"></div>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <input data-f="note" type="text" value="${escReceipt(it.note)}" placeholder="Ghi chú" class="${c} flex-1">
+                        <div class="text-right shrink-0 w-28"><div class="text-[9px] text-slate-500">Thành tiền</div><div data-amt="${i}" class="font-mono font-bold text-emerald-300">${tuMoney(tuLineAmount(it))}</div></div>
+                    </div>
+                </div>`).join('');
+            tuUpdateTotals();
+        }
+
+        function tuUpdateTotals() {
+            const total = tuTotalAmount();
+            const t = document.getElementById('tuTotal');
+            if (t) t.textContent = tuMoney(total) + ' đ';
+            const w = document.getElementById('tuWords');
+            if (w) w.textContent = 'Số tiền bằng chữ: ' + vndToWords(total) + (total > 0 ? ' chẵn.' : '.');
+            tuItems.forEach((it, i) => {
+                const el = document.querySelector(`#tuItems [data-amt="${i}"]`);
+                if (el) el.textContent = tuMoney(tuLineAmount(it));
+            });
+        }
+
+        function tuOnItemInput(e) {
+            const el = e.target;
+            const row = el.closest('[data-i]');
+            if (!row || !el.dataset.f) return;
+            const it = tuItems[Number(row.dataset.i)];
+            if (!it) return;
+            const f = el.dataset.f;
+            it[f] = (f === 'qty' || f === 'price') ? (parseFloat(el.value) || 0) : el.value;
+            tuUpdateTotals();
+        }
+
+        function tuOnItemClick(e) {
+            const rm = e.target.closest('[data-rm]');
+            if (!rm) return;
+            tuItems.splice(Number(rm.dataset.rm), 1);
+            tuRenderItems();
+        }
+
+        function tuAddItem() {
+            if (tuItems.length >= 20) { showToast('Tối đa 20 hạng mục cho một phiếu.', 'warning'); return; }
+            tuItems.push({ cat: '', desc: '', unit: '', qty: 1, price: 0, note: '' });
+            tuRenderItems();
+        }
+
+        function tuResetForm() {
+            tuItems = TU_DEFAULT_ITEMS.map(x => ({ ...x }));
+            ['tuShow', 'tuPlace', 'tuFrom', 'tuToDate', 'tuDue'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+            const pick = document.getElementById('tuShowPick'); if (pick) pick.value = '';
+            tuRenderItems();
+        }
+
+        function tuCollectForm() {
+            const v = id => (document.getElementById(id)?.value || '').trim();
+            return {
+                company: v('tuCompany'), dept: v('tuDept'), to: v('tuTo'),
+                name: v('tuName'), phone: v('tuPhone'), title: v('tuTitle'),
+                show: v('tuShow'), place: v('tuPlace'),
+                from: v('tuFrom'), toDate: v('tuToDate'), due: v('tuDue'),
+                method: v('tuMethod') || 'Chuyển khoản', acc: v('tuAcc'), bank: v('tuBank'), owner: v('tuOwner'),
+                items: tuItems.map(x => ({ ...x }))
+            };
+        }
+
+        function tuCreateSlip() {
+            const d = tuCollectForm();
+            if (!d.name) { showToast('Vui lòng nhập Họ và tên người đề nghị!', 'error'); return; }
+            if (!d.show) { showToast('Vui lòng nhập Tên chương trình / Show!', 'error'); return; }
+            if (!d.items.some(it => tuLineAmount(it) > 0)) { showToast('Chưa có khoản chi nào có thành tiền. Hãy nhập SL và đơn giá!', 'error'); return; }
+
+            const st = tuLoadStore();
+            st.profile = { company: d.company, dept: d.dept, to: d.to, name: d.name, phone: d.phone, title: d.title, method: d.method, acc: d.acc, bank: d.bank, owner: d.owner };
+            st.slips = Array.isArray(st.slips) ? st.slips : [];
+            const ymd = todayIso().replaceAll('-', '');
+            const seq = st.slips.filter(x => String(x.no || '').includes(`TU-SHOW-${ymd}-`)).length + 1;
+            d.no = `TU-SHOW-${ymd}-${String(seq).padStart(2, '0')}`;
+            d.createdAt = nowFormatted();
+            d.createdBy = currentUser ? currentUser.name : '';
+            d.date = todayIso();
+            d.total = tuTotalAmount();
+            st.slips.unshift(d);
+            st.slips = st.slips.slice(0, 30);
+            tuSaveStore(st);
+            try { addAuditLog('TẠO GIẤY TẠM ỨNG', d.no, `Giấy đề nghị tạm ứng show "${d.show}" - ${tuMoney(d.total)}đ (${d.name}).`); saveStateToStorage(); } catch (_) {}
+
+            tuRenderSlipList();
+            tuOpenSlipPrint(d);
+            playFeedbackSound('success');
+            if (document.getElementById('tuAutoDrive')?.checked) autoUploadAdvancePdfToDrive(d);
+        }
+
+        function tuRenderSlipList() {
+            const box = document.getElementById('tuSlipList');
+            if (!box) return;
+            const slips = tuLoadStore().slips || [];
+            if (slips.length === 0) {
+                box.innerHTML = '<div class="text-[11px] text-slate-500">Chưa có phiếu nào.</div>';
+                return;
+            }
+            box.innerHTML = slips.map((x, i) => `
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="font-mono font-bold text-amber-300 text-[11px]">${escReceipt(x.no)}</div>
+                        <div class="text-white font-semibold truncate">${escReceipt(x.show)}</div>
+                        <div class="text-[10px] text-slate-400">${escReceipt(x.name)} • ${tuMoney(x.total)} đ • ${escReceipt(x.createdAt || '')}</div>
+                    </div>
+                    <div class="flex gap-1.5 shrink-0">
+                        <button type="button" onclick="tuReopenSlip(${i})" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white font-bold">Xem</button>
+                        <button type="button" onclick="tuDeleteSlip(${i})" class="px-2 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 font-bold">✕</button>
+                    </div>
+                </div>`).join('');
+        }
+
+        function tuReopenSlip(i) {
+            const x = (tuLoadStore().slips || [])[i];
+            if (x) tuOpenSlipPrint(x);
+        }
+
+        function tuDeleteSlip(i) {
+            const st = tuLoadStore();
+            const x = (st.slips || [])[i];
+            if (!x) return;
+            if (!confirm(`Xóa phiếu tạm ứng ${x.no} khỏi danh sách trên máy này?\n(File PDF đã lưu trên Google Drive không bị xóa.)`)) return;
+            st.slips.splice(i, 1);
+            tuSaveStore(st);
+            tuRenderSlipList();
+        }
+
+        // Dựng bản in theo đúng mẫu "Giấy đề nghị tạm ứng" (khổ A4, có logo)
+        function tuOpenSlipPrint(d) {
+            const e = escReceipt;
+            const bd = 'border border-black';
+            const rowsData = (d.items || []).filter(it => (it.cat || it.desc || tuLineAmount(it) > 0));
+            const total = rowsData.reduce((sum, it) => sum + tuLineAmount(it), 0);
+            const rows = rowsData.map((it, i) => `<tr>
+                <td class="${bd} p-1.5 text-center">${i + 1}</td>
+                <td class="${bd} p-1.5 font-semibold">${e(it.cat)}</td>
+                <td class="${bd} p-1.5">${e(it.desc)}</td>
+                <td class="${bd} p-1.5 text-center">${e(it.unit)}</td>
+                <td class="${bd} p-1.5 text-right font-mono">${Number(it.qty) || 0}</td>
+                <td class="${bd} p-1.5 text-right font-mono">${tuMoney(it.price)}</td>
+                <td class="${bd} p-1.5 text-right font-mono font-bold">${tuMoney(tuLineAmount(it))}</td>
+                <td class="${bd} p-1.5">${e(it.note)}</td>
+            </tr>`).join('');
+            const sign = (title) => `<div class="text-center"><div class="font-bold">${title}</div><div class="text-[10px] italic">(Ký, ghi rõ họ tên)</div><div class="h-16"></div></div>`;
+            const period = (d.from || d.toDate) ? `Từ ${d.from ? fmtDateVN(d.from) : '…/…/…'} đến ${d.toDate ? fmtDateVN(d.toDate) : '…/…/…'}` : '';
+            const t = document.getElementById('pdfModalTitle');
+            if (t) t.textContent = `Giấy đề nghị tạm ứng ${d.no}`;
+            document.getElementById('printArea').innerHTML = `
+                <div class="flex justify-between items-start gap-4 text-[11px]">
+                    <div class="w-1/2">
+                        <img src="${SKM_LOGO}" alt="SKM LED" style="height:22px;width:auto;filter:brightness(0);margin-bottom:4px;">
+                        <div class="font-bold uppercase">${e(d.company)}</div>
+                        <div>Bộ phận: ${e(d.dept)}</div>
+                    </div>
+                    <div class="w-1/2 text-center">
+                        <div class="font-bold uppercase">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+                        <div class="font-semibold">Độc lập – Tự do – Hạnh phúc</div>
+                        <div>—————</div>
+                    </div>
+                </div>
+                <div class="text-center py-1">
+                    <h1 class="text-xl font-extrabold uppercase tracking-wide">GIẤY ĐỀ NGHỊ TẠM ỨNG</h1>
+                    <div class="font-bold text-[12px]">(CHI PHÍ ĐI SHOW)</div>
+                    <div class="text-[12px] mt-1">Ngày lập: ${fmtDateVN(d.date)} &nbsp;|&nbsp; Số phiếu: <strong class="font-mono">${e(d.no)}</strong></div>
+                </div>
+                <div class="font-extrabold uppercase text-[12px]">I. Thông tin đề nghị</div>
+                <div class="grid grid-cols-2 gap-x-6 gap-y-1 text-[12px]">
+                    <div class="col-span-2"><strong>Kính gửi:</strong> ${e(d.to)}</div>
+                    <div><strong>Họ và tên:</strong> ${e(d.name)}</div>
+                    <div><strong>Số điện thoại:</strong> ${e(d.phone)}</div>
+                    <div class="col-span-2"><strong>Chức danh / Vị trí:</strong> ${e(d.title)}</div>
+                    <div><strong>Tên chương trình / Show:</strong> ${e(d.show)}</div>
+                    <div><strong>Địa điểm tổ chức:</strong> ${e(d.place)}</div>
+                    <div><strong>Thời gian thực hiện:</strong> ${e(period)}</div>
+                    <div><strong>Hạn hoàn ứng:</strong> ${d.due ? fmtDateVN(d.due) : ''}</div>
+                </div>
+                <div class="font-extrabold uppercase text-[12px]">II. Dự trù chi phí tạm ứng</div>
+                <table class="w-full border-collapse ${bd} text-[11px]">
+                    <thead>
+                        <tr class="bg-slate-200">
+                            <th class="${bd} p-1.5 w-8">STT</th>
+                            <th class="${bd} p-1.5 text-left">Hạng mục chi phí</th>
+                            <th class="${bd} p-1.5 text-left">Diễn giải chi tiết</th>
+                            <th class="${bd} p-1.5">ĐVT</th>
+                            <th class="${bd} p-1.5">SL</th>
+                            <th class="${bd} p-1.5">Đơn giá (VNĐ)</th>
+                            <th class="${bd} p-1.5">Thành tiền (VNĐ)</th>
+                            <th class="${bd} p-1.5 text-left">Ghi chú</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}
+                        <tr class="bg-slate-100 font-bold">
+                            <td colspan="6" class="${bd} p-1.5 text-right">TỔNG CỘNG TẠM ỨNG (VNĐ)</td>
+                            <td class="${bd} p-1.5 text-right font-mono">${tuMoney(total)}</td>
+                            <td class="${bd} p-1.5">VNĐ</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="text-[12px]"><strong>Số tiền bằng chữ:</strong> <em>${e(vndToWords(total))}${total > 0 ? ' chẵn' : ''}.</em></div>
+                <div class="font-extrabold uppercase text-[12px]">III. Hình thức nhận tiền &amp; cam kết hoàn ứng</div>
+                <div class="grid grid-cols-2 gap-x-6 gap-y-1 text-[12px]">
+                    <div class="col-span-2"><strong>Hình thức nhận:</strong> ${e(d.method)}</div>
+                    ${d.method === 'Chuyển khoản' ? `
+                    <div><strong>Số tài khoản:</strong> ${e(d.acc)}</div>
+                    <div><strong>Ngân hàng:</strong> ${e(d.bank)}</div>
+                    <div class="col-span-2"><strong>Chủ tài khoản:</strong> ${e(d.owner)}</div>` : ''}
+                </div>
+                <div class="text-[11px] italic">Tôi cam kết sử dụng khoản tiền tạm ứng đúng mục đích cho chương trình nêu trên và hoàn ứng đầy đủ hóa đơn, chứng từ hợp lệ đúng thời hạn quy định.</div>
+                <div class="grid grid-cols-3 gap-2 text-[12px] pt-2">
+                    ${sign('NGƯỜI ĐỀ NGHỊ')}
+                    ${sign('QUẢN LÝ / PRODUCER DUYỆT')}
+                    ${sign('KẾ TOÁN / GIÁM ĐỐC DUYỆT')}
+                </div>
+                <div class="text-[10px] text-center pt-1">In lúc ${nowFormatted()}</div>`;
+            document.getElementById('pdfPreviewModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        // Lưu PDF giấy tạm ứng lên Google Drive (cùng thư mục SKMLED_PHIEU)
+        async function autoUploadAdvancePdfToDrive(d) {
+            try {
+                const url = (appState.gasUrl || '').trim();
+                if (!isOnline || !url || !authToken) { showToast('Chưa kết nối Google nên chưa lưu Drive. Bạn có thể bấm Lưu PDF để tải về.', 'warning'); return; }
+                if (!window.jspdf || typeof html2canvas === 'undefined') return;
+                showToast(`Đang tạo PDF ${d.no} để lưu Drive...`, 'info');
+                const b64 = await capturePrintAreaPdfBase64();
+                if (!b64) return;
+                const res = await fetch(url, {
+                    method: 'POST', redirect: 'follow',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'uploadVoucherPdf', token: authToken,
+                        name: `Giay_tam_ung_${String(d.no).replace(/[^A-Za-z0-9\-]+/g, '_')}_${String(Date.now()).slice(-4)}`,
+                        voucherCode: d.no, voucherType: 'tamung', voucherName: d.show || '',
+                        data: b64
+                    })
+                });
+                const j = JSON.parse(await res.text());
+                if (j.authError) authToken = '';
+                if (j.ok && j.url) {
+                    playFeedbackSound('success');
+                    showToast(`Đã lưu giấy tạm ứng ${d.no} lên Google Drive.`, 'success');
+                } else if (j.ok === false) {
+                    showToast(`Không lưu được lên Drive: ${j.error || 'lỗi không rõ'}.`, 'warning');
+                }
+            } catch (_) {
+                showToast('Không lưu được giấy tạm ứng lên Drive. Bạn có thể bấm Lưu PDF để tải về.', 'warning');
+            }
         }
 
         function updateCatalogSyncStrip() {
@@ -5511,6 +5952,25 @@ function writeLogs_(ss, list) {
                 await Promise.all(Array.from(clone.querySelectorAll('img')).map(im =>
                     im.complete ? null : new Promise(r => { im.onload = im.onerror = r; })));
                 if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (_) {} }
+
+                // html2canvas không hỗ trợ CSS filter, nên logo (trắng, được filter:brightness(0) làm đen khi in)
+                // sẽ bị trắng trên nền trắng. Tô đen logo bằng canvas để PDF giống bản in.
+                for (const img of Array.from(clone.querySelectorAll('img'))) {
+                    if (!/brightness\(0\)/.test(img.getAttribute('style') || '')) continue;
+                    try {
+                        const w = img.naturalWidth, h = img.naturalHeight;
+                        if (!w || !h) continue;
+                        const c = document.createElement('canvas');
+                        c.width = w; c.height = h;
+                        const ctx = c.getContext('2d');
+                        ctx.drawImage(img, 0, 0);
+                        const d = ctx.getImageData(0, 0, w, h);
+                        for (let i = 0; i < d.data.length; i += 4) { d.data[i] = 0; d.data[i + 1] = 0; d.data[i + 2] = 0; }
+                        ctx.putImageData(d, 0, 0);
+                        img.style.filter = 'none';
+                        await new Promise(r => { img.onload = img.onerror = r; img.src = c.toDataURL('image/png'); });
+                    } catch (_) { /* giữ nguyên logo gốc nếu không xử lý được */ }
+                }
 
                 const canvas = await html2canvas(clone, {
                     scale: SCALE, backgroundColor: '#ffffff', useCORS: true,
