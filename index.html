@@ -73,7 +73,24 @@
             #appShell { max-width: none !important; border: 0 !important; box-shadow: none !important; background: #fff !important; min-height: 0 !important; }
             #pdfPreviewModal { position: static !important; background: #fff !important; padding: 0 !important; overflow: visible !important; }
             #pdfPreviewModal > div { box-shadow: none !important; max-width: none !important; border-radius: 0 !important; }
+            /* Khung in chuẩn: lề 10mm, nội dung luôn nằm trong khổ giấy A4 (dọc hoặc ngang tùy hộp thoại in) */
+            #printArea { width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; overflow: visible !important; overflow-wrap: anywhere; word-break: break-word; }
+            #printArea * { box-sizing: border-box; }
+            #printArea table { width: 100% !important; max-width: 100% !important; table-layout: auto; }
+            #printArea img { max-width: 100% !important; }
+            #printArea thead { display: table-header-group; }
+            #printArea tr, #printArea .grid > div { break-inside: avoid; page-break-inside: avoid; }
+            html, body { margin: 0 !important; padding: 0 !important; height: auto !important; overflow: visible !important; }
         }
+        @page { margin: 10mm; }
+        @page portraitPage { size: A4 portrait; margin: 10mm; }
+        @page landscapePage { size: A4 landscape; margin: 10mm; }
+        #printArea.print-portrait { page: portraitPage; }
+        #printArea.print-landscape { page: landscapePage; }
+        .pdf-fit { overflow-wrap: anywhere; word-break: break-word; }
+        .pdf-fit * { box-sizing: border-box; }
+        .pdf-fit table { width: 100%; table-layout: auto; }
+        .pdf-fit img { max-width: 100%; }
     </style>
 </head>
 <body class="min-h-screen flex flex-col items-center justify-center bg-slate-950 text-slate-100 antialiased">
@@ -524,6 +541,7 @@
 
                     <!-- Sub-view 5E: Tiện Ích -->
                     <div id="subView-utils" class="hidden space-y-3 text-xs">
+                      <div id="tuMain" class="space-y-3">
                         <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3.5 space-y-3">
                             <div>
                                 <h3 class="font-bold text-amber-300 text-sm">Giấy đề nghị tạm ứng (chi phí đi show)</h3>
@@ -537,9 +555,7 @@
 
                             <div class="text-[11px] font-bold text-slate-300 pt-1">I. Thông tin đề nghị</div>
                             <div class="grid grid-cols-2 gap-2">
-                                <div class="col-span-2"><label class="text-slate-400 block mb-0.5">Tên công ty / đơn vị</label><input id="tuCompany" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
-                                <div><label class="text-slate-400 block mb-0.5">Bộ phận</label><input id="tuDept" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
-                                <div><label class="text-slate-400 block mb-0.5">Kính gửi</label><input id="tuTo" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
+                                <div class="col-span-2"><label class="text-slate-400 block mb-0.5">Kính gửi</label><input id="tuTo" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
                                 <div><label class="text-slate-400 block mb-0.5">Họ và tên</label><input id="tuName" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
                                 <div><label class="text-slate-400 block mb-0.5">Số điện thoại</label><input id="tuPhone" type="tel" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
                                 <div class="col-span-2"><label class="text-slate-400 block mb-0.5">Chức danh / Vị trí</label><input id="tuTitle" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"></div>
@@ -580,9 +596,43 @@
                         </div>
 
                         <div class="bg-slate-850 border border-slate-800 rounded-2xl p-3.5 space-y-2">
-                            <div class="font-bold text-slate-200">Phiếu tạm ứng đã tạo trên máy này</div>
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="font-bold text-slate-200">Phiếu tạm ứng &amp; hoàn ứng</div>
+                                <button type="button" onclick="tuSync(false)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-[11px] shrink-0">Đồng bộ ngay</button>
+                            </div>
+                            <div id="tuSyncInfo" class="text-[10px] text-slate-500"></div>
                             <div id="tuSlipList" class="space-y-2"></div>
                         </div>
+                      </div>
+
+                      <div id="tuRefundCard" class="hidden bg-slate-850 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <h3 class="font-bold text-emerald-300 text-sm">Bảng thanh toán hoàn ứng sau show</h3>
+                                    <div id="tuRfHead" class="text-[11px] text-slate-400 mt-0.5"></div>
+                                </div>
+                                <button type="button" onclick="tuCloseRefund()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-bold shrink-0">Đóng</button>
+                            </div>
+                            <div><label class="text-slate-400 block mb-0.5">Ngày hoàn ứng</label><input id="tuRfDate" type="date" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"></div>
+                            <datalist id="tuRfCats"></datalist>
+                            <div class="text-[11px] font-bold text-slate-300">Các khoản chi thực tế</div>
+                            <div id="tuRfRows" class="space-y-2" oninput="tuRfOnInput(event)" onclick="tuRfOnClick(event)" onchange="tuRfOnChange(event)"></div>
+                            <button type="button" onclick="tuRfAddRow()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 font-bold">+ Thêm khoản chi</button>
+                            <div class="bg-slate-900 border border-emerald-500/30 rounded-xl p-2.5 space-y-1.5">
+                                <div class="flex items-center justify-between"><span class="font-bold text-slate-200">TỔNG THỰC CHI (A)</span><span id="tuRfA" class="font-mono font-bold text-white">0 đ</span></div>
+                                <div class="flex items-center justify-between"><span class="font-bold text-slate-200">TỔNG ĐÃ TẠM ỨNG (B)</span><span id="tuRfB" class="font-mono font-bold text-white">0 đ</span></div>
+                                <div class="flex items-center justify-between"><span class="font-bold text-slate-200">CHÊNH LỆCH (B − A)</span><span id="tuRfDiff" class="font-mono font-extrabold text-amber-300">0 đ</span></div>
+                                <div id="tuRfConc" class="text-[11px] font-semibold text-emerald-300"></div>
+                            </div>
+                            <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+                                <input type="checkbox" id="tuRfAutoDrive" checked class="rounded bg-slate-900 border-slate-600">
+                                <span>Tự lưu PDF lên Google Drive khi tạo bảng hoàn ứng</span>
+                            </label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button type="button" onclick="tuSaveRefund(false)" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold">Chỉ lưu</button>
+                                <button type="button" onclick="tuSaveRefund(true)" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">Lưu &amp; In / PDF</button>
+                            </div>
+                      </div>
                     </div>
                 </section>
             </main>
@@ -1105,6 +1155,62 @@ function jsonOut_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
+function receiptFolder_() {
+  const it = DriveApp.getFoldersByName('SKMLED_CHUNG_TU');
+  return it.hasNext() ? it.next() : DriveApp.createFolder('SKMLED_CHUNG_TU');
+}
+
+// ===== ĐỒNG BỘ GIẤY TẠM ỨNG & BẢNG HOÀN ỨNG GIỮA CÁC THIẾT BỊ (sheet TAM_UNG, tự tạo nếu chưa có) =====
+const ADVANCE_SHEET_ = 'TAM_UNG';
+const ADVANCE_HEADERS_ = ['Số phiếu', 'Ngày lập', 'Người đề nghị', 'Tên show', 'Tổng tạm ứng (VNĐ)', 'Tổng thực chi (VNĐ)', 'Chênh lệch (VNĐ)', 'Trạng thái', 'Người tạo', 'Cập nhật lúc', 'Mốc (ts)', 'Đã xóa', 'Dữ liệu (JSON)'];
+
+function safeCell_(v) {
+  const t = String(v == null ? '' : v);
+  return /^[-=+@]/.test(t) ? "'" + t : t;
+}
+
+function advanceSheet_(ss) {
+  let sh = ss.getSheetByName(ADVANCE_SHEET_);
+  if (!sh) {
+    sh = ss.insertSheet(ADVANCE_SHEET_);
+    sh.getRange(1, 1, 1, ADVANCE_HEADERS_.length).setValues([ADVANCE_HEADERS_]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+// Nhận các phiếu thay đổi từ 1 thiết bị, ghi vào sheet (bản có mốc ts mới hơn thì thắng), trả về toàn bộ phiếu
+function advanceSync_(ss, tk, incoming) {
+  const sh = advanceSheet_(ss);
+  const nCol = ADVANCE_HEADERS_.length;
+  const last = sh.getLastRow();
+  const rows = last > 1 ? sh.getRange(2, 1, last - 1, nCol).getValues() : [];
+  const index = {};
+  rows.forEach(function (r, i) { index[String(r[0])] = { row: i + 2, ts: Number(r[10]) || 0 }; });
+  const nowStr = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm');
+  incoming.forEach(function (s) {
+    if (!s || !s.no) return;
+    const ts = Number(s.ts) || 0;
+    const total = Number(s.total || 0);
+    const hasRefund = !!(s.refund && s.refund.rows);
+    const spent = hasRefund ? Number(s.refund.total || 0) : '';
+    const status = s.deleted ? 'Đã xóa' : (hasRefund ? 'Đã hoàn ứng' : 'Chưa hoàn ứng');
+    const line = [safeCell_(s.no), safeCell_(s.date), safeCell_(s.name), safeCell_(s.show), total, spent, hasRefund ? total - spent : '', status, safeCell_(s.createdBy), nowStr, ts, s.deleted ? 'x' : '', JSON.stringify(s)];
+    const ex = index[String(s.no)];
+    if (ex) {
+      if (ts >= ex.ts) { sh.getRange(ex.row, 1, 1, nCol).setValues([line]); ex.ts = ts; }
+    } else {
+      sh.appendRow(line);
+      index[String(s.no)] = { row: sh.getLastRow(), ts: ts };
+    }
+  });
+  const last2 = sh.getLastRow();
+  const col = last2 > 1 ? sh.getRange(2, nCol, last2 - 1, 1).getValues() : [];
+  const slips = [];
+  col.forEach(function (r) { try { slips.push(JSON.parse(r[0])); } catch (e) {} });
+  return { ok: true, slips: slips };
+}
+
 function checkToken_(token, needManager) {
   if (!token) return null;
   const props = PropertiesService.getScriptProperties();
@@ -1192,9 +1298,37 @@ function doPost(e) {
       const blob = Utilities.newBlob(Utilities.base64Decode(payload.data), 'application/pdf', (payload.name || 'phieu') + '.pdf');
       const file = folder.createFile(blob);
       file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-      const voucherLabel = payload.voucherType === 'nhap' ? 'Phiếu nhập kho' : (payload.voucherType === 'tamung' ? 'Giấy đề nghị tạm ứng' : 'Phiếu xuất kho');
+      const voucherLabel = payload.voucherType === 'nhap' ? 'Phiếu nhập kho' : (payload.voucherType === 'tamung' ? 'Giấy đề nghị tạm ứng' : (payload.voucherType === 'hoanung' ? 'Bảng thanh toán hoàn ứng' : 'Phiếu xuất kho'));
       logRow_(ss, tk, 'LƯU PHIẾU DRIVE', payload.voucherCode || '', voucherLabel + ' "' + (payload.voucherName || '') + '" đã lưu lên Drive: ' + file.getName());
       return jsonOut_({ ok: true, url: file.getUrl(), by: tk.name });
+    }
+
+    if (payload.action === 'uploadReceiptImage') {
+      if (!payload.data) return jsonOut_({ ok: false, error: 'Thiếu dữ liệu ảnh.' });
+      const rFolder = receiptFolder_();
+      const rMime = ['image/jpeg', 'image/png', 'image/webp'].indexOf(String(payload.mime)) >= 0 ? payload.mime : 'image/jpeg';
+      const rExt = rMime === 'image/png' ? '.png' : (rMime === 'image/webp' ? '.webp' : '.jpg');
+      const rBlob = Utilities.newBlob(Utilities.base64Decode(payload.data), rMime, (payload.name || 'chungtu') + rExt);
+      const rFile = rFolder.createFile(rBlob);
+      rFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      logRow_(ss, tk, 'LƯU ẢNH CHỨNG TỪ', payload.voucherCode || '', 'Ảnh chứng từ hoàn ứng đã lưu lên Drive: ' + rFile.getName());
+      return jsonOut_({ ok: true, id: rFile.getId(), url: rFile.getUrl() });
+    }
+
+    if (payload.action === 'getReceiptImage') {
+      const gFolder = receiptFolder_();
+      let gFile = null;
+      try { gFile = DriveApp.getFileById(String(payload.id)); } catch (e) { return jsonOut_({ ok: false, error: 'Không tìm thấy ảnh.' }); }
+      let inFolder = false;
+      const gParents = gFile.getParents();
+      while (gParents.hasNext()) { if (gParents.next().getId() === gFolder.getId()) inFolder = true; }
+      if (!inFolder) return jsonOut_({ ok: false, error: 'Ảnh không thuộc thư mục chứng từ.' });
+      const gBlob = gFile.getBlob();
+      return jsonOut_({ ok: true, mime: gBlob.getContentType(), data: Utilities.base64Encode(gBlob.getBytes()) });
+    }
+
+    if (payload.action === 'advanceSync') {
+      return jsonOut_(advanceSync_(ss, tk, payload.slips || []));
     }
 
     if (payload.action === 'changePin') {
@@ -4602,8 +4736,6 @@ function writeLogs_(ss, list) {
             if (!tuReady) {
                 const pf = st.profile || {};
                 const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-                set('tuCompany', pf.company || 'SKM LED');
-                set('tuDept', pf.dept || 'Sản xuất / Kỹ thuật Show');
                 set('tuTo', pf.to || 'Ban Giám đốc / Bộ phận Kế toán / Producer');
                 set('tuName', pf.name || (currentUser ? currentUser.name : ''));
                 set('tuPhone', pf.phone || '');
@@ -4625,6 +4757,7 @@ function writeLogs_(ss, list) {
             tuSyncMethod();
             tuRenderItems();
             tuRenderSlipList();
+            tuSync(true);
         }
 
         function tuPickShow() {
@@ -4713,7 +4846,7 @@ function writeLogs_(ss, list) {
         function tuCollectForm() {
             const v = id => (document.getElementById(id)?.value || '').trim();
             return {
-                company: v('tuCompany'), dept: v('tuDept'), to: v('tuTo'),
+                to: v('tuTo'),
                 name: v('tuName'), phone: v('tuPhone'), title: v('tuTitle'),
                 show: v('tuShow'), place: v('tuPlace'),
                 from: v('tuFrom'), toDate: v('tuToDate'), due: v('tuDue'),
@@ -4722,68 +4855,527 @@ function writeLogs_(ss, list) {
             };
         }
 
-        function tuCreateSlip() {
+        // ---- Kho lưu phiếu trên máy + đồng bộ Google Sheets (sheet TAM_UNG) giữa các thiết bị ----
+        let tuSyncing = false;
+        function tuActiveSlips() {
+            return (tuLoadStore().slips || []).filter(x => x && !x.deleted).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+        }
+        function tuFindSlip(no) {
+            return (tuLoadStore().slips || []).find(x => x && x.no === no);
+        }
+        // Ghi 1 phiếu vào kho cục bộ (đánh dấu cần đồng bộ)
+        function tuUpsertSlip(slip) {
+            const st = tuLoadStore();
+            st.slips = Array.isArray(st.slips) ? st.slips : [];
+            slip.ts = Date.now();
+            slip.dirty = true;
+            const i = st.slips.findIndex(x => x.no === slip.no);
+            if (i >= 0) st.slips[i] = slip; else st.slips.unshift(slip);
+            st.slips.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+            st.slips = st.slips.slice(0, 400);
+            tuSaveStore(st);
+        }
+
+        async function tuSync(silent) {
+            const url = (appState.gasUrl || '').trim();
+            if (!isOnline || !url || !authToken) {
+                if (!silent) showToast('Chưa kết nối Google (cần có mạng và đăng nhập) nên chưa đồng bộ được.', 'warning');
+                tuRenderSyncInfo('Chưa đồng bộ - chưa kết nối Google.');
+                return false;
+            }
+            if (tuSyncing) return false;
+            tuSyncing = true;
+            try {
+                const before = tuLoadStore().slips || [];
+                const dirty = before.filter(x => x && x.dirty !== false);
+                const sent = {};
+                dirty.forEach(x => { sent[x.no] = x.ts || 0; });
+                const res = await fetch(url, {
+                    method: 'POST', redirect: 'follow',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'advanceSync', token: authToken, slips: dirty.map(x => { const c = { ...x }; delete c.dirty; return c; }) })
+                });
+                const j = JSON.parse(await res.text());
+                if (j.authError) { authToken = ''; throw new Error('Phiên đăng nhập hết hạn.'); }
+                if (!j.ok) throw new Error(j.error || 'Apps Script chưa hỗ trợ đồng bộ tạm ứng (hãy dán lại Code.gs mới).');
+
+                // Gộp: bản có mốc ts mới hơn thắng; đọc lại kho cục bộ để không mất chỉnh sửa trong lúc chờ
+                const st = tuLoadStore();
+                st.slips = Array.isArray(st.slips) ? st.slips : [];
+                const map = {};
+                st.slips.forEach(x => { map[x.no] = x; });
+                (j.slips || []).forEach(sv => {
+                    if (!sv || !sv.no) return;
+                    const lc = map[sv.no];
+                    if (!lc) { map[sv.no] = { ...sv, dirty: false }; return; }
+                    if ((sv.ts || 0) > (lc.ts || 0)) { map[sv.no] = { ...sv, dirty: false }; return; }
+                    if ((sv.ts || 0) === (lc.ts || 0) && sent[sv.no] === lc.ts) lc.dirty = false;
+                });
+                st.slips = Object.values(map).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 400);
+                st.lastSync = nowFormatted();
+                tuSaveStore(st);
+                tuRenderSlipList();
+                tuRenderSyncInfo();
+                if (!silent) showToast('Đã đồng bộ giấy tạm ứng & hoàn ứng với Google Sheets.', 'success');
+                return true;
+            } catch (err) {
+                tuRenderSyncInfo('Đồng bộ lỗi: ' + err.message);
+                if (!silent) showToast('Không đồng bộ được: ' + err.message, 'warning');
+                return false;
+            } finally {
+                tuSyncing = false;
+            }
+        }
+
+        function tuRenderSyncInfo(msg) {
+            const el = document.getElementById('tuSyncInfo');
+            if (!el) return;
+            const st = tuLoadStore();
+            const pending = (st.slips || []).filter(x => x && x.dirty !== false).length;
+            el.textContent = msg || (st.lastSync
+                ? `Đồng bộ lần cuối ${st.lastSync}${pending ? ` • ${pending} phiếu chờ đẩy lên` : ' • đã khớp với Google Sheets'}`
+                : 'Chưa đồng bộ lần nào.');
+        }
+
+        async function tuCreateSlip() {
             const d = tuCollectForm();
             if (!d.name) { showToast('Vui lòng nhập Họ và tên người đề nghị!', 'error'); return; }
             if (!d.show) { showToast('Vui lòng nhập Tên chương trình / Show!', 'error'); return; }
             if (!d.items.some(it => tuLineAmount(it) > 0)) { showToast('Chưa có khoản chi nào có thành tiền. Hãy nhập SL và đơn giá!', 'error'); return; }
 
+            // Kéo phiếu mới nhất từ các máy khác trước để số phiếu không bị trùng
+            await tuSync(true);
+
             const st = tuLoadStore();
-            st.profile = { company: d.company, dept: d.dept, to: d.to, name: d.name, phone: d.phone, title: d.title, method: d.method, acc: d.acc, bank: d.bank, owner: d.owner };
-            st.slips = Array.isArray(st.slips) ? st.slips : [];
+            st.profile = { to: d.to, name: d.name, phone: d.phone, title: d.title, method: d.method, acc: d.acc, bank: d.bank, owner: d.owner };
+            tuSaveStore(st);
+            const all = tuLoadStore().slips || [];
             const ymd = todayIso().replaceAll('-', '');
-            const seq = st.slips.filter(x => String(x.no || '').includes(`TU-SHOW-${ymd}-`)).length + 1;
+            const seq = all.filter(x => String(x.no || '').startsWith(`TU-SHOW-${ymd}-`)).length + 1;
             d.no = `TU-SHOW-${ymd}-${String(seq).padStart(2, '0')}`;
             d.createdAt = nowFormatted();
             d.createdBy = currentUser ? currentUser.name : '';
             d.date = todayIso();
             d.total = tuTotalAmount();
-            st.slips.unshift(d);
-            st.slips = st.slips.slice(0, 30);
-            tuSaveStore(st);
+            tuUpsertSlip(d);
             try { addAuditLog('TẠO GIẤY TẠM ỨNG', d.no, `Giấy đề nghị tạm ứng show "${d.show}" - ${tuMoney(d.total)}đ (${d.name}).`); saveStateToStorage(); } catch (_) {}
 
             tuRenderSlipList();
             tuOpenSlipPrint(d);
             playFeedbackSound('success');
-            if (document.getElementById('tuAutoDrive')?.checked) autoUploadAdvancePdfToDrive(d);
+            if (document.getElementById('tuAutoDrive')?.checked) autoUploadAdvancePdfToDrive(d, 'tamung');
+            tuSync(true);
         }
 
         function tuRenderSlipList() {
             const box = document.getElementById('tuSlipList');
             if (!box) return;
-            const slips = tuLoadStore().slips || [];
+            const slips = tuActiveSlips();
+            tuRenderSyncInfo();
             if (slips.length === 0) {
                 box.innerHTML = '<div class="text-[11px] text-slate-500">Chưa có phiếu nào.</div>';
                 return;
             }
-            box.innerHTML = slips.map((x, i) => `
-                <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
-                    <div class="min-w-0">
-                        <div class="font-mono font-bold text-amber-300 text-[11px]">${escReceipt(x.no)}</div>
-                        <div class="text-white font-semibold truncate">${escReceipt(x.show)}</div>
-                        <div class="text-[10px] text-slate-400">${escReceipt(x.name)} • ${tuMoney(x.total)} đ • ${escReceipt(x.createdAt || '')}</div>
+            box.innerHTML = slips.map(x => {
+                const rf = x.refund && x.refund.rows ? x.refund : null;
+                const diff = rf ? (Number(x.total || 0) - Number(rf.total || 0)) : 0;
+                return `
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5 space-y-2">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="font-mono font-bold text-amber-300 text-[11px]">${escReceipt(x.no)}</div>
+                            <div class="text-white font-semibold truncate">${escReceipt(x.show)}</div>
+                            <div class="text-[10px] text-slate-400">${escReceipt(x.name)} • Tạm ứng ${tuMoney(x.total)} đ • ${escReceipt(x.createdAt || '')}</div>
+                        </div>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${rf ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${rf ? 'Đã hoàn ứng' : 'Chưa hoàn ứng'}</span>
                     </div>
-                    <div class="flex gap-1.5 shrink-0">
-                        <button type="button" onclick="tuReopenSlip(${i})" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white font-bold">Xem</button>
-                        <button type="button" onclick="tuDeleteSlip(${i})" class="px-2 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 font-bold">✕</button>
+                    ${rf ? `<div class="text-[10px] text-slate-400">Thực chi ${tuMoney(rf.total)} đ • Chênh lệch <span class="font-mono ${diff === 0 ? 'text-slate-300' : (diff > 0 ? 'text-amber-300' : 'text-sky-300')}">${tuMoney(diff)}</span> đ • ${escReceipt(rf.conclusion || '')}</div>` : ''}
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button type="button" onclick="tuReopenSlip('${escReceipt(x.no)}')" class="py-1.5 rounded-lg bg-sky-600 text-white font-bold">Xem tạm ứng</button>
+                        <button type="button" onclick="tuOpenRefund('${escReceipt(x.no)}')" class="py-1.5 rounded-lg bg-emerald-600 text-white font-bold">${rf ? 'Sửa hoàn ứng' : 'Hoàn ứng'}</button>
+                        <button type="button" onclick="tuDeleteSlip('${escReceipt(x.no)}')" class="py-1.5 rounded-lg bg-rose-500/15 text-rose-300 font-bold">Xóa</button>
                     </div>
-                </div>`).join('');
+                </div>`;
+            }).join('');
         }
 
-        function tuReopenSlip(i) {
-            const x = (tuLoadStore().slips || [])[i];
+        function tuReopenSlip(no) {
+            const x = tuFindSlip(no);
             if (x) tuOpenSlipPrint(x);
         }
 
-        function tuDeleteSlip(i) {
-            const st = tuLoadStore();
-            const x = (st.slips || [])[i];
+        function tuDeleteSlip(no) {
+            const x = tuFindSlip(no);
             if (!x) return;
-            if (!confirm(`Xóa phiếu tạm ứng ${x.no} khỏi danh sách trên máy này?\n(File PDF đã lưu trên Google Drive không bị xóa.)`)) return;
-            st.slips.splice(i, 1);
-            tuSaveStore(st);
+            if (!confirm(`Xóa phiếu tạm ứng ${x.no} (và bảng hoàn ứng nếu có)?\nPhiếu sẽ biến mất trên mọi thiết bị đã đồng bộ. File PDF đã lưu trên Google Drive không bị xóa.`)) return;
+            x.deleted = true;
+            tuUpsertSlip(x);
             tuRenderSlipList();
+            tuSync(true);
+        }
+
+        // ---- Bảng thanh toán hoàn ứng sau show ----
+        let tuRfNo = '';
+        let tuRfRows = [];
+        const tuRfBlank = () => ({ date: '', cat: '', content: '', doc: '', amount: 0, note: '', imgs: [] });
+        const tuImgCache = {};   // id ảnh Drive -> dataURL (cache trong phiên, dùng để hiển thị & in nhanh)
+        let tuRfSaving = false;
+
+        function tuRfConclusion(diff) {
+            return diff > 0 ? 'Nhân viên hoàn lại công ty'
+                : (diff < 0 ? 'Công ty chi trả thêm cho nhân viên' : 'Đã cân bằng (Không chênh lệch)');
+        }
+
+        function tuOpenRefund(no) {
+            const slip = tuFindSlip(no);
+            if (!slip) return;
+            tuRfNo = no;
+            const rf = slip.refund && slip.refund.rows ? slip.refund : null;
+            tuRfRows = rf ? rf.rows.map(r => ({ ...tuRfBlank(), ...r, imgs: (r.imgs || []).map(x => ({ ...x })) })) : Array.from({ length: 6 }, tuRfBlank);
+            document.getElementById('tuRfDate').value = rf && rf.date ? rf.date : todayIso();
+            document.getElementById('tuRfHead').textContent = `Liên kết với phiếu tạm ứng ${slip.no} • ${slip.show} • ${slip.name}`;
+            const dl = document.getElementById('tuRfCats');
+            if (dl) dl.innerHTML = (slip.items || []).filter(it => it.cat).map(it => `<option value="${escReceipt(it.cat)}"></option>`).join('');
+            document.getElementById('tuMain').classList.add('hidden');
+            document.getElementById('tuRefundCard').classList.remove('hidden');
+            tuRfRender();
+        }
+
+        function tuCloseRefund() {
+            tuRfNo = '';
+            document.getElementById('tuRefundCard').classList.add('hidden');
+            document.getElementById('tuMain').classList.remove('hidden');
+        }
+
+        function tuRfRender() {
+            const box = document.getElementById('tuRfRows');
+            if (!box) return;
+            const c = 'w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500';
+            box.innerHTML = tuRfRows.map((r, i) => `
+                <div class="rounded-xl bg-slate-900 border border-slate-800 p-2 space-y-1.5" data-i="${i}">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[10px] font-mono text-slate-500 w-5 shrink-0">#${i + 1}</span>
+                        <input data-f="date" type="date" value="${escReceipt(r.date)}" class="${c} flex-1">
+                        <button type="button" data-rm="${i}" class="px-2 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 font-bold shrink-0">✕</button>
+                    </div>
+                    <input data-f="cat" list="tuRfCats" type="text" value="${escReceipt(r.cat)}" placeholder="Hạng mục" class="${c}">
+                    <input data-f="content" type="text" value="${escReceipt(r.content)}" placeholder="Nội dung chi thực tế" class="${c}">
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <input data-f="doc" type="text" value="${escReceipt(r.doc)}" placeholder="Số HĐ / Chứng từ" class="${c}">
+                        <input data-f="amount" type="number" min="0" inputmode="numeric" value="${Number(r.amount) || 0}" placeholder="Số tiền thực chi" class="${c} font-mono">
+                    </div>
+                    <input data-f="note" type="text" value="${escReceipt(r.note)}" placeholder="Ghi chú" class="${c}">
+                    <div class="rounded-lg bg-slate-950/60 border border-dashed border-slate-700 p-2 space-y-1.5">
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" data-act="cam" data-r="${i}" class="flex-1 py-1.5 rounded-lg bg-sky-600/20 border border-sky-500/40 text-sky-300 font-bold">📷 Chụp ảnh chứng từ</button>
+                            <button type="button" data-act="pick" data-r="${i}" class="flex-1 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-bold">🖼 Chọn ảnh</button>
+                            <span class="text-[10px] text-slate-500 shrink-0">${(r.imgs || []).length}/5</span>
+                        </div>
+                        ${(r.imgs || []).length ? `<div class="flex flex-wrap gap-1.5">${r.imgs.map((im, j) => {
+                            const src = im.local || tuImgCache[im.id] || (im.id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(im.id)}&sz=w320` : '');
+                            return `<div class="relative w-16 h-16 rounded-lg overflow-hidden border border-slate-700 bg-slate-900">
+                                <img src="${src}" alt="Chứng từ" data-open="${i}:${j}" class="w-full h-full object-cover">
+                                <button type="button" data-rmimg="${i}:${j}" class="absolute top-0 right-0 bg-rose-600/90 text-white text-[10px] leading-none px-1.5 py-1 rounded-bl-lg">✕</button>
+                                ${im.local && !im.id ? '<span class="absolute bottom-0 left-0 right-0 bg-amber-500/90 text-[8px] text-center text-slate-950 font-bold">Chưa tải lên</span>' : ''}
+                            </div>`; }).join('')}</div>` : ''}
+                        <input type="file" accept="image/*" capture="environment" class="hidden" data-cam-in="${i}">
+                        <input type="file" accept="image/*" multiple class="hidden" data-pick-in="${i}">
+                    </div>
+                </div>`).join('');
+            tuRfTotals();
+        }
+
+        function tuRfSums() {
+            const slip = tuFindSlip(tuRfNo);
+            const A = tuRfRows.reduce((sum, r) => sum + Math.max(0, Number(r.amount) || 0), 0);
+            const B = slip ? Number(slip.total || 0) : 0;
+            return { A, B, diff: B - A };
+        }
+
+        function tuRfTotals() {
+            const { A, B, diff } = tuRfSums();
+            document.getElementById('tuRfA').textContent = tuMoney(A) + ' đ';
+            document.getElementById('tuRfB').textContent = tuMoney(B) + ' đ';
+            document.getElementById('tuRfDiff').textContent = tuMoney(diff) + ' đ';
+            document.getElementById('tuRfConc').textContent = 'Kết luận xử lý: ' + tuRfConclusion(diff);
+        }
+
+        function tuRfOnInput(e) {
+            const el = e.target, row = el.closest('[data-i]');
+            if (!row || !el.dataset.f) return;
+            const r = tuRfRows[Number(row.dataset.i)];
+            if (!r) return;
+            r[el.dataset.f] = el.dataset.f === 'amount' ? (parseFloat(el.value) || 0) : el.value;
+            if (el.dataset.f === 'amount') tuRfTotals();
+        }
+
+        function tuRfOnClick(e) {
+            const act = e.target.closest('[data-act]');
+            if (act) {
+                const row = act.closest('[data-i]');
+                const inp = row && row.querySelector(act.dataset.act === 'cam' ? '[data-cam-in]' : '[data-pick-in]');
+                if (inp) { inp.value = ''; inp.click(); }
+                return;
+            }
+            const rmImg = e.target.closest('[data-rmimg]');
+            if (rmImg) {
+                const [ri, ji] = rmImg.dataset.rmimg.split(':').map(Number);
+                if (tuRfRows[ri] && tuRfRows[ri].imgs) tuRfRows[ri].imgs.splice(ji, 1);
+                tuRfRender();
+                return;
+            }
+            const open = e.target.closest('[data-open]');
+            if (open) {
+                const [ri, ji] = open.dataset.open.split(':').map(Number);
+                const im = tuRfRows[ri] && tuRfRows[ri].imgs ? tuRfRows[ri].imgs[ji] : null;
+                if (im && im.url) window.open(im.url, '_blank', 'noopener');
+                return;
+            }
+            const rm = e.target.closest('[data-rm]');
+            if (!rm) return;
+            tuRfRows.splice(Number(rm.dataset.rm), 1);
+            tuRfRender();
+        }
+
+        function tuRfOnChange(e) {
+            const el = e.target;
+            if (!el || el.type !== 'file') return;
+            const row = el.closest('[data-i]');
+            if (!row || !el.files || !el.files.length) return;
+            tuRfAddFiles(Number(row.dataset.i), Array.from(el.files));
+        }
+
+        // Nén ảnh (tối đa 1600px, JPEG) để tải lên nhanh và nhẹ
+        function tuCompressImage(file, maxDim = 1600, quality = 0.75) {
+            return new Promise((resolve, reject) => {
+                const objUrl = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    const k = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+                    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+                    const c = document.createElement('canvas');
+                    c.width = w; c.height = h;
+                    const ctx = c.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, w, h);
+                    ctx.drawImage(img, 0, 0, w, h);
+                    URL.revokeObjectURL(objUrl);
+                    resolve(c.toDataURL('image/jpeg', quality));
+                };
+                img.onerror = () => { URL.revokeObjectURL(objUrl); reject(new Error('Không đọc được ảnh')); };
+                img.src = objUrl;
+            });
+        }
+
+        async function tuRfAddFiles(ri, files) {
+            const r = tuRfRows[ri];
+            if (!r) return;
+            r.imgs = r.imgs || [];
+            const room = 5 - r.imgs.length;
+            if (room <= 0) { showToast('Mỗi khoản chi tối đa 5 ảnh chứng từ.', 'warning'); return; }
+            if (files.length > room) showToast(`Chỉ thêm được ${room} ảnh nữa cho khoản chi này.`, 'warning');
+            for (const f of files.slice(0, room)) {
+                try {
+                    const data = await tuCompressImage(f);
+                    r.imgs.push({ name: f.name || 'chung-tu.jpg', local: data });
+                } catch (err) {
+                    showToast('Không đọc được ảnh: ' + (f.name || ''), 'error');
+                }
+            }
+            tuRfRender();
+        }
+
+        // Tải các ảnh mới chọn lên Drive (thư mục SKMLED_CHUNG_TU). Trả về false nếu có ảnh không tải được.
+        async function tuRfUploadPending() {
+            const pend = [];
+            tuRfRows.forEach((r, i) => (r.imgs || []).forEach(im => { if (im.local && !im.id) pend.push({ r: i, im }); }));
+            if (pend.length === 0) return true;
+            const url = (appState.gasUrl || '').trim();
+            if (!isOnline || !url || !authToken) {
+                showToast('Cần có mạng và đăng nhập Google để tải ảnh chứng từ lên Drive. Ảnh vẫn được giữ trên màn hình, bạn thử lại khi có mạng.', 'error');
+                return false;
+            }
+            const slip = tuFindSlip(tuRfNo);
+            let n = 0;
+            for (const p of pend) {
+                n++;
+                showToast(`Đang tải ảnh chứng từ lên Drive (${n}/${pend.length})...`, 'info');
+                try {
+                    const res = await fetch(url, {
+                        method: 'POST', redirect: 'follow',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            action: 'uploadReceiptImage', token: authToken, mime: 'image/jpeg',
+                            name: `${slip ? slip.no : 'TU'}_khoan${p.r + 1}_${String(Date.now()).slice(-5)}`,
+                            voucherCode: slip ? slip.no : '',
+                            data: p.im.local.split(',')[1]
+                        })
+                    });
+                    const j = JSON.parse(await res.text());
+                    if (j.authError) { authToken = ''; throw new Error('Phiên đăng nhập hết hạn.'); }
+                    if (!j.ok || !j.id) throw new Error(j.error || 'Apps Script chưa hỗ trợ tải ảnh (hãy dán lại Code.gs mới).');
+                    tuImgCache[j.id] = p.im.local;
+                    p.im.id = j.id; p.im.url = j.url;
+                    delete p.im.local;
+                } catch (err) {
+                    showToast('Không tải được ảnh chứng từ: ' + err.message, 'error');
+                    tuRfRender();
+                    return false;
+                }
+            }
+            tuRfRender();
+            return true;
+        }
+
+        // Lấy dữ liệu ảnh (dataURL) để đưa vào bản in / PDF
+        async function tuGetImageData(im) {
+            if (!im || !im.id) return null;
+            if (tuImgCache[im.id]) return tuImgCache[im.id];
+            const url = (appState.gasUrl || '').trim();
+            if (!isOnline || !url || !authToken) return null;
+            try {
+                const res = await fetch(url, {
+                    method: 'POST', redirect: 'follow',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'getReceiptImage', token: authToken, id: im.id })
+                });
+                const j = JSON.parse(await res.text());
+                if (j.ok && j.data) {
+                    tuImgCache[im.id] = `data:${j.mime || 'image/jpeg'};base64,${j.data}`;
+                    return tuImgCache[im.id];
+                }
+            } catch (_) { /* bỏ qua, in kèm đường dẫn thay thế */ }
+            return null;
+        }
+
+        function tuRfAddRow() {
+            if (tuRfRows.length >= 30) { showToast('Tối đa 30 khoản chi.', 'warning'); return; }
+            tuRfRows.push(tuRfBlank());
+            tuRfRender();
+        }
+
+        async function tuSaveRefund(andPrint) {
+            if (tuRfSaving) return;
+            const slip = tuFindSlip(tuRfNo);
+            if (!slip) return;
+            const date = document.getElementById('tuRfDate').value || todayIso();
+            const rows = tuRfRows.filter(r => r.cat || r.content || r.doc || Number(r.amount) > 0 || r.date || (r.imgs || []).length);
+            if (!rows.some(r => Number(r.amount) > 0)) { showToast('Chưa có khoản chi thực tế nào có số tiền!', 'error'); return; }
+            tuRfSaving = true;
+            try {
+                if (!(await tuRfUploadPending())) return;
+                const { A, B, diff } = tuRfSums();
+                slip.refund = {
+                    date,
+                    rows: rows.map(r => ({
+                        ...r, amount: Number(r.amount) || 0,
+                        imgs: (r.imgs || []).filter(im => im.id).map(im => ({ id: im.id, url: im.url || '', name: im.name || '' }))
+                    })),
+                    total: A, advance: B, diff, conclusion: tuRfConclusion(diff),
+                    by: currentUser ? currentUser.name : '', at: nowFormatted()
+                };
+                tuUpsertSlip(slip);
+                try { addAuditLog('HOÀN ỨNG SHOW', slip.no, `Hoàn ứng show "${slip.show}": thực chi ${tuMoney(A)}đ / tạm ứng ${tuMoney(B)}đ (${tuRfConclusion(diff)}).`); saveStateToStorage(); } catch (_) {}
+                tuRenderSlipList();
+                playFeedbackSound('success');
+                if (andPrint) {
+                    await tuOpenRefundPrint(slip);
+                    if (document.getElementById('tuRfAutoDrive')?.checked) autoUploadAdvancePdfToDrive(slip, 'hoanung');
+                } else {
+                    showToast('Đã lưu bảng hoàn ứng.', 'success');
+                }
+                tuSync(true);
+            } finally {
+                tuRfSaving = false;
+            }
+        }
+
+        async function tuOpenRefundPrint(slip) {
+            const e = escReceipt;
+            const rf = slip.refund;
+            if (!rf) return;
+            // Phụ lục ảnh chứng từ đính kèm (mỗi khoản chi một khối, 2 ảnh / hàng)
+            const hasImgs = rf.rows.some(r => (r.imgs || []).length);
+            let appendix = '';
+            if (hasImgs) {
+                showToast('Đang tải ảnh chứng từ để đưa vào phiếu...', 'info');
+                const blocks = [];
+                for (let i = 0; i < rf.rows.length; i++) {
+                    const r = rf.rows[i];
+                    if (!(r.imgs || []).length) continue;
+                    const datas = await Promise.all(r.imgs.map(im => tuGetImageData(im)));
+                    const cap = [r.cat, r.content, r.doc ? 'HĐ/CT: ' + r.doc : '', tuMoney(r.amount) + ' đ'].filter(Boolean).join(' • ');
+                    blocks.push(`<div class="space-y-1" style="break-inside:avoid">
+                        <div class="text-[11px] font-bold">Khoản chi #${i + 1}: <span class="font-normal">${e(cap)}</span></div>
+                        <div class="grid grid-cols-2 gap-2">${r.imgs.map((im, j) => datas[j]
+                            ? `<div class="border border-black p-1 flex items-center justify-center bg-white" style="height:250px"><img src="${datas[j]}" alt="Chứng từ" style="max-width:100%;max-height:240px;object-fit:contain"></div>`
+                            : `<div class="border border-black p-2 text-[10px] flex items-center justify-center text-center" style="height:60px">Không tải được ảnh. Xem trên Drive: ${e(im.url || '')}</div>`).join('')}</div>
+                    </div>`);
+                }
+                appendix = `<div class="font-extrabold uppercase text-[12px] pt-3" style="break-inside:avoid">PHỤ LỤC: ẢNH CHỨNG TỪ ĐÍNH KÈM</div>${blocks.join('')}`;
+            }
+            const bd = 'border border-black';
+            const rows = rf.rows.map((r, i) => `<tr>
+                <td class="${bd} p-1.5 text-center">${i + 1}</td>
+                <td class="${bd} p-1.5">${r.date ? fmtDateVN(r.date) : ''}</td>
+                <td class="${bd} p-1.5 font-semibold">${e(r.cat)}</td>
+                <td class="${bd} p-1.5">${e(r.content)}</td>
+                <td class="${bd} p-1.5">${e(r.doc)}</td>
+                <td class="${bd} p-1.5 text-right font-mono font-bold">${tuMoney(r.amount)}</td>
+                <td class="${bd} p-1.5">${e(r.note)}</td>
+            </tr>`).join('');
+            const sign = (title) => `<div class="text-center"><div class="font-bold">${title}</div><div class="text-[10px] italic">(Ký, ghi rõ họ tên)</div><div class="h-16"></div></div>`;
+            const A = Number(rf.total || 0), B = Number(slip.total || 0), diff = B - A;
+            const t = document.getElementById('pdfModalTitle');
+            if (t) t.textContent = `Bảng hoàn ứng ${slip.no}`;
+            document.getElementById('printArea').innerHTML = `
+                <div class="flex justify-between items-start gap-4 text-[11px]">
+                    <div class="w-1/2">
+                        <img src="${SKM_LOGO}" alt="SKM LED" style="height:22px;width:auto;filter:brightness(0);margin-bottom:4px;">
+                    </div>
+                    <div class="w-1/2 text-center">
+                        <div class="font-bold uppercase">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+                        <div class="font-semibold">Độc lập – Tự do – Hạnh phúc</div>
+                        <div>—————</div>
+                    </div>
+                </div>
+                <div class="text-center py-1">
+                    <h1 class="text-xl font-extrabold uppercase tracking-wide">BẢNG THANH TOÁN HOÀN ỨNG</h1>
+                    <div class="font-bold text-[12px]">(CHI PHÍ ĐI SHOW)</div>
+                    <div class="text-[12px] mt-1">Ngày hoàn ứng: ${fmtDateVN(rf.date)} &nbsp;|&nbsp; Liên kết với phiếu tạm ứng số: <strong class="font-mono">${e(slip.no)}</strong></div>
+                </div>
+                <div class="grid grid-cols-2 gap-x-6 gap-y-1 text-[12px]">
+                    <div><strong>Họ và tên:</strong> ${e(slip.name)}</div>
+                    <div><strong>Tên Show:</strong> ${e(slip.show)}</div>
+                </div>
+                <table class="w-full border-collapse ${bd} text-[11px]">
+                    <thead>
+                        <tr class="bg-slate-200">
+                            <th class="${bd} p-1.5 w-8">STT</th>
+                            <th class="${bd} p-1.5">Ngày chi</th>
+                            <th class="${bd} p-1.5 text-left">Hạng mục</th>
+                            <th class="${bd} p-1.5 text-left">Nội dung chi thực tế</th>
+                            <th class="${bd} p-1.5">Số HĐ / Chứng từ</th>
+                            <th class="${bd} p-1.5">Số tiền thực chi (VNĐ)</th>
+                            <th class="${bd} p-1.5 text-left">Ghi chú</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}
+                        <tr class="bg-slate-100 font-bold"><td colspan="5" class="${bd} p-1.5 text-right">TỔNG THỰC CHI</td><td class="${bd} p-1.5 text-right font-mono">${tuMoney(A)}</td><td class="${bd} p-1.5">VNĐ</td></tr>
+                        <tr class="font-bold"><td colspan="5" class="${bd} p-1.5 text-right">TỔNG ĐÃ TẠM ỨNG</td><td class="${bd} p-1.5 text-right font-mono">${tuMoney(B)}</td><td class="${bd} p-1.5">VNĐ</td></tr>
+                        <tr class="font-bold"><td colspan="5" class="${bd} p-1.5 text-right">CHÊNH LỆCH</td><td class="${bd} p-1.5 text-right font-mono">${tuMoney(diff)}</td><td class="${bd} p-1.5">VNĐ</td></tr>
+                        <tr class="bg-slate-100 font-bold"><td colspan="5" class="${bd} p-1.5 text-right">KẾT LUẬN XỬ LÝ</td><td colspan="2" class="${bd} p-1.5">${e(tuRfConclusion(diff))}</td></tr>
+                    </tbody>
+                </table>
+                <div class="grid grid-cols-3 gap-2 text-[12px] pt-2">
+                    ${sign('NGƯỜI HOÀN ỨNG')}
+                    ${sign('QUẢN LÝ / PRODUCER')}
+                    ${sign('KẾ TOÁN THANH TOÁN')}
+                </div>
+                ${appendix}
+                <div class="text-[10px] text-center pt-1">In lúc ${nowFormatted()}</div>`;
+            document.getElementById('pdfPreviewModal').classList.remove('hidden');
+            lucide.createIcons();
         }
 
         // Dựng bản in theo đúng mẫu "Giấy đề nghị tạm ứng" (khổ A4, có logo)
@@ -4810,8 +5402,6 @@ function writeLogs_(ss, list) {
                 <div class="flex justify-between items-start gap-4 text-[11px]">
                     <div class="w-1/2">
                         <img src="${SKM_LOGO}" alt="SKM LED" style="height:22px;width:auto;filter:brightness(0);margin-bottom:4px;">
-                        <div class="font-bold uppercase">${e(d.company)}</div>
-                        <div>Bộ phận: ${e(d.dept)}</div>
                     </div>
                     <div class="w-1/2 text-center">
                         <div class="font-bold uppercase">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
@@ -4877,13 +5467,14 @@ function writeLogs_(ss, list) {
             lucide.createIcons();
         }
 
-        // Lưu PDF giấy tạm ứng lên Google Drive (cùng thư mục SKMLED_PHIEU)
-        async function autoUploadAdvancePdfToDrive(d) {
+        // Lưu PDF giấy tạm ứng / bảng hoàn ứng lên Google Drive (cùng thư mục SKMLED_PHIEU)
+        async function autoUploadAdvancePdfToDrive(d, kind = 'tamung') {
+            const label = kind === 'hoanung' ? 'bảng hoàn ứng' : 'giấy tạm ứng';
             try {
                 const url = (appState.gasUrl || '').trim();
                 if (!isOnline || !url || !authToken) { showToast('Chưa kết nối Google nên chưa lưu Drive. Bạn có thể bấm Lưu PDF để tải về.', 'warning'); return; }
                 if (!window.jspdf || typeof html2canvas === 'undefined') return;
-                showToast(`Đang tạo PDF ${d.no} để lưu Drive...`, 'info');
+                showToast(`Đang tạo PDF ${label} ${d.no} để lưu Drive...`, 'info');
                 const b64 = await capturePrintAreaPdfBase64();
                 if (!b64) return;
                 const res = await fetch(url, {
@@ -4891,8 +5482,8 @@ function writeLogs_(ss, list) {
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({
                         action: 'uploadVoucherPdf', token: authToken,
-                        name: `Giay_tam_ung_${String(d.no).replace(/[^A-Za-z0-9\-]+/g, '_')}_${String(Date.now()).slice(-4)}`,
-                        voucherCode: d.no, voucherType: 'tamung', voucherName: d.show || '',
+                        name: `${kind === 'hoanung' ? 'Hoan_ung' : 'Giay_tam_ung'}_${String(d.no).replace(/[^A-Za-z0-9\-]+/g, '_')}_${String(Date.now()).slice(-4)}`,
+                        voucherCode: d.no, voucherType: kind, voucherName: d.show || '',
                         data: b64
                     })
                 });
@@ -4900,12 +5491,12 @@ function writeLogs_(ss, list) {
                 if (j.authError) authToken = '';
                 if (j.ok && j.url) {
                     playFeedbackSound('success');
-                    showToast(`Đã lưu giấy tạm ứng ${d.no} lên Google Drive.`, 'success');
+                    showToast(`Đã lưu ${label} ${d.no} lên Google Drive.`, 'success');
                 } else if (j.ok === false) {
                     showToast(`Không lưu được lên Drive: ${j.error || 'lỗi không rõ'}.`, 'warning');
                 }
             } catch (_) {
-                showToast('Không lưu được giấy tạm ứng lên Drive. Bạn có thể bấm Lưu PDF để tải về.', 'warning');
+                showToast(`Không lưu được ${label} lên Drive. Bạn có thể bấm Lưu PDF để tải về.`, 'warning');
             }
         }
 
@@ -5933,18 +6524,57 @@ function writeLogs_(ss, list) {
         // Dựng PDF từ vùng in theo ĐÚNG khổ A4 như khi bấm In:
         // - dựng bản sao ngoài màn hình rộng 718px (= 190mm, lề 10mm) nên không phụ thuộc kích thước điện thoại,
         // - ngắt trang ở ranh giới giữa các dòng / khối, không cắt ngang chữ hay dòng bảng.
+        // Phiếu có bảng từ 9 cột trở lên, hoặc nội dung rộng hơn khung dọc => khổ ngang
+        function detectDocOrientation(el, W) {
+            let maxCols = 0;
+            el.querySelectorAll('table').forEach(t => {
+                const tr = t.querySelector('tr');
+                if (!tr) return;
+                let n = 0;
+                tr.querySelectorAll('th,td').forEach(c => { n += Number(c.getAttribute('colspan') || 1); });
+                maxCols = Math.max(maxCols, n);
+            });
+            return (maxCols >= 9 || el.scrollWidth > W + 2) ? 'landscape' : 'portrait';
+        }
+
+        function getPrintOrientation() {
+            const area = document.getElementById('printArea');
+            if (!area || !area.innerHTML.trim()) return 'portrait';
+            const host = document.createElement('div');
+            host.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;';
+            const clone = document.createElement('div');
+            clone.className = area.className + ' pdf-fit';
+            clone.style.cssText = 'width:718px;box-sizing:border-box;padding:0;';
+            clone.innerHTML = area.innerHTML;
+            host.appendChild(clone);
+            document.body.appendChild(host);
+            try { return detectDocOrientation(clone, 718); } finally { host.remove(); }
+        }
+
+        // Trước khi in: đặt khổ giấy A4 dọc / ngang tự động theo nội dung phiếu
+        window.addEventListener('beforeprint', () => {
+            const area = document.getElementById('printArea');
+            if (!area) return;
+            area.classList.remove('print-landscape', 'print-portrait');
+            area.classList.add(getPrintOrientation() === 'landscape' ? 'print-landscape' : 'print-portrait');
+        });
+
         async function buildPdfFromPrintArea() {
             const area = document.getElementById('printArea');
             if (!area || !area.innerHTML.trim()) throw new Error('Chưa có phiếu để xuất PDF.');
             const { jsPDF } = window.jspdf;
-            const W = 718;                       // px, tương ứng 190mm ở 96dpi
-            const SCALE = 2;
+            let W = 718;                         // px, khổ dọc: 190mm ở 96dpi (khổ ngang sẽ đổi thành 1047px = 277mm)
+            let orient = 'portrait';
+            let SCALE = 2;
             const MARGIN = 10;                   // mm
             const host = document.createElement('div');
             host.style.cssText = 'position:absolute;left:-10000px;top:0;background:#fff;color:#000;z-index:-1;';
+            const fitStyle = document.createElement('style');
+            fitStyle.textContent = '.pdf-fit{overflow-wrap:anywhere;word-break:break-word}.pdf-fit *{box-sizing:border-box}.pdf-fit table{width:100%;table-layout:auto}.pdf-fit img{max-width:100%}';
+            host.appendChild(fitStyle);
             const clone = document.createElement('div');
-            clone.className = area.className;
-            clone.style.cssText = `width:${W}px;box-sizing:border-box;padding:0;background:#fff;color:#000;`;
+            clone.className = area.className + ' pdf-fit';
+            clone.style.cssText = `width:${W}px;box-sizing:border-box;padding:0 0 12px 0;background:#fff;color:#000;overflow:visible;`;
             clone.innerHTML = area.innerHTML;
             host.appendChild(clone);
             document.body.appendChild(host);
@@ -5952,6 +6582,13 @@ function writeLogs_(ss, list) {
                 await Promise.all(Array.from(clone.querySelectorAll('img')).map(im =>
                     im.complete ? null : new Promise(r => { im.onload = im.onerror = r; })));
                 if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (_) {} }
+
+                // Tự chọn khổ giấy: bảng nhiều cột / nội dung rộng thì dùng A4 ngang, còn lại A4 dọc
+                if (detectDocOrientation(clone, W) === 'landscape') {
+                    orient = 'landscape';
+                    W = 1047;
+                    clone.style.width = W + 'px';
+                }
 
                 // html2canvas không hỗ trợ CSS filter, nên logo (trắng, được filter:brightness(0) làm đen khi in)
                 // sẽ bị trắng trên nền trắng. Tô đen logo bằng canvas để PDF giống bản in.
@@ -5972,16 +6609,20 @@ function writeLogs_(ss, list) {
                     } catch (_) { /* giữ nguyên logo gốc nếu không xử lý được */ }
                 }
 
+                // Nếu có nội dung rộng hơn khung thì thu nhỏ cả trang để vừa khung A4, không cắt chữ
+                const CW = Math.max(W, Math.ceil(clone.scrollWidth));
+                const CH = Math.ceil(Math.max(clone.scrollHeight, clone.getBoundingClientRect().height)) + 4;
+                SCALE = Math.max(1, Math.min(2, 15000 / CH));   // tránh vượt giới hạn canvas khi phiếu dài / nhiều ảnh
                 const canvas = await html2canvas(clone, {
                     scale: SCALE, backgroundColor: '#ffffff', useCORS: true,
-                    width: W, windowWidth: W, scrollX: 0, scrollY: 0
+                    width: CW, height: CH, windowWidth: CW, scrollX: 0, scrollY: 0
                 });
 
-                const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                const pdf = new jsPDF({ orientation: orient, unit: 'mm', format: 'a4' });
                 const pageW = pdf.internal.pageSize.getWidth();
                 const pageH = pdf.internal.pageSize.getHeight();
                 const contentW = pageW - MARGIN * 2;                 // 190mm
-                const mmPerPx = contentW / W;
+                const mmPerPx = contentW / CW;
                 const pagePx = Math.floor((pageH - MARGIN * 2) / mmPerPx);   // chiều cao nội dung / trang (px)
                 const totalPx = Math.round(canvas.height / SCALE);
 
