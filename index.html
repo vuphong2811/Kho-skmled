@@ -1155,6 +1155,82 @@ function jsonOut_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// ===== GOM GỌN "Chi tiết xuất nhập" THEO MÃ PHIẾU (bấm dấu + để bung ra xem từng thiết bị) =====
+const TX_GROUP_MARK_ = '▶ ';
+let TX_DIRTY_ = false;
+
+function regroupTxDetails_(ss) {
+  const sh = ss.getSheetByName(SHEET_NAMES.TX_DETAILS);
+  if (!sh) return;
+  const nCol = 8;
+  const last = sh.getLastRow();
+  const cur = last >= 2 ? sh.getRange(2, 1, last - 1, nCol).getValues() : [];
+  const isHdr = function (r) { return String(r[0] || '').indexOf(TX_GROUP_MARK_) === 0; };
+  const details = cur.filter(function (r) { return String(r[0] || '').trim() !== '' && !isHdr(r); });
+  const order = [];
+  const byCode = {};
+  details.forEach(function (r) {
+    const c = String(r[1] || '').trim();
+    if (!byCode[c]) { byCode[c] = []; order.push(c); }
+    byCode[c].push(r);
+  });
+  const out = [];
+  const hdrA1 = [];
+  const groups = [];
+  order.forEach(function (code) {
+    const lines = byCode[code];
+    const sum = function (i) { return lines.reduce(function (t, r) { return t + (Number(r[i]) || 0); }, 0); };
+    out.push([TX_GROUP_MARK_ + code, code, lines.length + ' thiết bị', sum(3), sum(4), sum(5), sum(6), '']);
+    hdrA1.push('A' + (out.length + 1) + ':H' + (out.length + 1));
+    groups.push({ start: out.length + 2, n: lines.length });
+    lines.forEach(function (r) { out.push(r); });
+  });
+  if (out.length === 0) return;
+
+  // Bố cục không đổi (chỉ đổi số liệu) -> chỉ cập nhật giá trị, không dựng lại nhóm
+  let same = cur.length >= out.length;
+  for (let i = 0; same && i < out.length; i++) {
+    if (String(cur[i][0]) !== String(out[i][0]) || String(cur[i][1]) !== String(out[i][1])) same = false;
+    else if (String(out[i][0]).indexOf(TX_GROUP_MARK_) === 0 && String(cur[i][2]) !== String(out[i][2])) same = false;   // số thiết bị của phiếu đổi -> dựng lại nhóm
+  }
+  for (let i = out.length; same && i < cur.length; i++) {
+    if (cur[i].join('').trim() !== '') same = false;
+  }
+  if (same) {
+    sh.getRange(2, 1, out.length, nCol).setValues(out);
+    return;
+  }
+
+  // Dựng lại: gỡ nhóm cũ, ghi lại theo từng mã phiếu, tạo nhóm mới và thu gọn
+  if (last >= 2) {
+    for (let k = 0; k < 3; k++) {
+      try { sh.getRange(2, 1, last - 1, 1).shiftRowGroupDepth(-1); } catch (e) { break; }
+    }
+    try { sh.showRows(2, last - 1); } catch (e) {}
+    sh.getRange(2, 1, last - 1, nCol).clearContent();
+  }
+  sh.getRange(2, 1, out.length, nCol).setValues(out);
+  sh.getRange(2, 1, out.length, nCol).setFontWeight('normal').setBackground(null);
+  sh.getRangeList(hdrA1).setFontWeight('bold').setBackground('#dbe5f1');
+  try { sh.setRowGroupControlPosition(SpreadsheetApp.GroupControlTogglePosition.BEFORE); } catch (e) {}
+  groups.forEach(function (g) {
+    if (g.n > 0) sh.getRange(g.start, 1, g.n, 1).shiftRowGroupDepth(1);
+  });
+  try { sh.collapseAllRowGroups(); } catch (e) {}
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Kho SKMLED')
+    .addItem('Gom gọn "Chi tiết xuất nhập" theo mã phiếu', 'gomGonChiTietXuatNhap')
+    .addToUi();
+}
+
+function gomGonChiTietXuatNhap() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  regroupTxDetails_(ss);
+  ss.toast('Đã gom gọn Chi tiết xuất nhập theo mã phiếu.', 'Kho SKMLED', 5);
+}
+
 function receiptFolder_() {
   const it = DriveApp.getFoldersByName('SKMLED_CHUNG_TU');
   return it.hasNext() ? it.next() : DriveApp.createFolder('SKMLED_CHUNG_TU');
@@ -1364,6 +1440,8 @@ function doPost(e) {
         props.setProperty('PROCESSED_OP_IDS', JSON.stringify(Array.from(processedSet).slice(-200)));
       });
 
+      if (TX_DIRTY_) { try { regroupTxDetails_(ss); } catch (e) {} }
+
       const trimmedIds = Array.from(processedSet).slice(-200);
       props.setProperty('PROCESSED_OP_IDS', JSON.stringify(trimmedIds));
 
@@ -1406,6 +1484,7 @@ function applySingleAtomicOp_(ss, op) {
   }
   // 2b. Xóa phiếu show (phiếu trùng) cùng các dòng chi tiết
   if (p.deleteShow) {
+    TX_DIRTY_ = true;
     deleteRowsWhere_(ss, SHEET_NAMES.SHOWS, 1, p.deleteShow);
     deleteRowsWhere_(ss, SHEET_NAMES.TX_DETAILS, 1, p.deleteShow);
   }
@@ -1440,6 +1519,7 @@ function applySingleAtomicOp_(ss, op) {
   }
   // 4. Thêm/cập nhật Chi tiết xuất nhập
   if (Array.isArray(p.txDetails)) {
+    TX_DIRTY_ = true;
     p.txDetails.forEach(t => {
       upsertByKey_(ss, SHEET_NAMES.TX_DETAILS, 0, t.lineId, [
         t.lineId, t.showCode, t.deviceCode, Number(t.qtyOut || 0),
@@ -1562,7 +1642,7 @@ function readSheetRows_(ss, name) {
       ? Utilities.formatDate(v, tz, 'yyyy-MM-dd')
       : Utilities.formatDate(v, tz, 'dd/MM/yyyy HH:mm');
   };
-  return data.slice(1).filter(r => r.join('').trim() !== '').map(row => {
+  return data.slice(1).filter(r => r.join('').trim() !== '' && String(r[0] || '').indexOf('▶') !== 0).map(row => {
     const obj = {};
     headers.forEach((h, i) => { obj[String(h).trim()] = conv(row[i]); });
     return obj;
@@ -1656,6 +1736,7 @@ function writeTxDetails_(ss, list) {
   if (!list.length) return;
   const rows = list.map(t => [t.lineId, t.showCode, t.deviceCode, t.qtyOut, t.qtyGood, t.qtyDamaged, t.qtyMissing, t.photo || '']);
   sh.getRange(2, 1, rows.length, 8).setValues(rows);
+  regroupTxDetails_(ss);
 }
 
 const REPAIR_SHEET_HEADERS_ = ['ID', 'Mã phiếu lỗi', 'ID thiết bị', 'Mã thiết bị', 'Tên thiết bị', 'Số lượng hỏng', 'Tình trạng lỗi', 'Mức độ', 'Trạng thái sửa', 'Chi phí sửa (VNĐ)', 'Người xử lý', 'Ngày báo', 'Ngày hoàn tất', 'Ghi chú', 'Cập nhật lúc', 'Hướng sửa', 'Ghi chú quyết định', 'Người quyết định', 'Ngày quyết định', 'SL sửa được', 'SL không sửa được', 'Phiếu kế thừa'];
