@@ -356,9 +356,10 @@
 
                 <!-- TAB 3: NHẬP TRẢ SHOW & BÁO HỎNG -->
                 <section id="tab-import" class="hidden space-y-3.5">
-                    <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-2xl border border-slate-800">
-                        <button type="button" id="impSubBtn-return" onclick="switchImportSubTab('return')" class="py-2 rounded-xl bg-slate-800 text-emerald-400 text-xs font-bold transition">Nhập Trả Show</button>
-                        <button type="button" id="impSubBtn-repairs" onclick="switchImportSubTab('repairs')" class="py-2 rounded-xl text-slate-400 text-xs font-bold transition">Báo Hỏng & Sửa Chữa</button>
+                    <div class="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-2xl border border-slate-800">
+                        <button type="button" id="impSubBtn-return" onclick="switchImportSubTab('return')" class="py-2 rounded-xl bg-slate-800 text-emerald-400 text-[11px] leading-tight font-bold transition">Nhập Trả Show</button>
+                        <button type="button" id="impSubBtn-receipts" onclick="switchImportSubTab('receipts')" class="py-2 rounded-xl text-slate-400 text-[11px] leading-tight font-bold transition">Phiếu Nhập Kho</button>
+                        <button type="button" id="impSubBtn-repairs" onclick="switchImportSubTab('repairs')" class="py-2 rounded-xl text-slate-400 text-[11px] leading-tight font-bold transition">Báo Hỏng & Sửa Chữa</button>
                     </div>
 
                     <!-- Sub-view 3A: Nhập trả show -->
@@ -384,6 +385,12 @@
                                 GHI NHẬN MẤT HÀNG &amp; ĐÓNG PHIẾU (QUẢN LÝ)
                             </button>
                         </div>
+                    </div>
+
+                    <!-- Sub-view 3C: Danh sách phiếu nhập kho đã lập -->
+                    <div id="impSubView-receipts" class="hidden space-y-3">
+                        <input type="text" id="receiptSearchInput" oninput="renderReceiptsList()" placeholder="Tìm số phiếu nhập, mã show, tên show, khách hàng..." class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+                        <div id="receiptsListBox" class="space-y-2.5"></div>
                     </div>
 
                     <!-- Sub-view 3B: Báo hỏng & Sửa chữa -->
@@ -1121,7 +1128,8 @@ function doPost(e) {
       const blob = Utilities.newBlob(Utilities.base64Decode(payload.data), 'application/pdf', (payload.name || 'phieu') + '.pdf');
       const file = folder.createFile(blob);
       file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-      logRow_(ss, tk, 'LƯU PHIẾU DRIVE', payload.voucherCode || '', 'Phiếu xuất kho "' + (payload.voucherName || '') + '" đã lưu lên Drive: ' + file.getName());
+      const voucherLabel = payload.voucherType === 'nhap' ? 'Phiếu nhập kho' : 'Phiếu xuất kho';
+      logRow_(ss, tk, 'LƯU PHIẾU DRIVE', payload.voucherCode || '', voucherLabel + ' "' + (payload.voucherName || '') + '" đã lưu lên Drive: ' + file.getName());
       return jsonOut_({ ok: true, url: file.getUrl(), by: tk.name });
     }
 
@@ -2977,6 +2985,142 @@ function writeLogs_(ss, list) {
             lucide.createIcons();
         }
 
+        // =========================================================================
+        // PHIẾU NHẬP KHO (mỗi lần thu hồi thiết bị từ show về kho)
+        // =========================================================================
+        function escReceipt(v) {
+            return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function getShowReceipts(show) {
+            const map = {};
+            ((show && show.items) || []).forEach(it => (it.receipts || []).forEach(r => {
+                if (!r || !r.no) return;
+                const g = map[r.no] = map[r.no] || { no: r.no, seq: Number(r.seq || 0), at: r.at || '', by: r.by || '', lines: [] };
+                g.lines.push({ item: it, r });
+            }));
+            return Object.values(map).sort((a, b) => a.seq - b.seq);
+        }
+
+        function openReceiptListModal(showCode, list) {
+            const old = document.getElementById('receiptListModal');
+            if (old) old.remove();
+            const m = document.createElement('div');
+            m.id = 'receiptListModal';
+            m.className = 'fixed inset-0 z-[60] bg-slate-950/95 flex items-center justify-center p-4 no-print';
+            m.innerHTML = `<div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-4 space-y-2">
+                <div class="text-sm font-bold text-white">Chọn phiếu nhập kho cần in</div>
+                ${list.map(r => `<button type="button" data-no="${escReceipt(r.no)}" class="w-full text-left px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs">
+                    <span class="font-mono font-bold text-sky-300">${escReceipt(r.no)}</span>
+                    <span class="block text-[10px] text-slate-400">${escReceipt(r.at)} • ${escReceipt(r.by)} • ${r.lines.length} mã</span>
+                </button>`).join('')}
+                <button type="button" id="receiptListClose" class="w-full py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Đóng</button>
+            </div>`;
+            document.body.appendChild(m);
+            m.querySelectorAll('[data-no]').forEach(b => { b.onclick = () => { m.remove(); openReceiptVoucherPrint(showCode, b.dataset.no); }; });
+            m.querySelector('#receiptListClose').onclick = () => m.remove();
+        }
+
+        function openReceiptVoucherPrint(showCode, receiptNo) {
+            const show = appState.showTickets.find(s => s.code === showCode);
+            if (!show) return;
+            const all = getShowReceipts(show);
+            if (all.length === 0) { showToast('Phiếu này chưa có lần nhập kho nào để in.', 'warning'); return; }
+            if (!receiptNo) {
+                if (all.length > 1) return openReceiptListModal(showCode, all);
+                receiptNo = all[0].no;
+            }
+            const rc = all.find(r => r.no === receiptNo);
+            if (!rc) return;
+
+            const bd = 'border border-black';
+            let sumOut = 0, sumGood = 0, sumDmg = 0, sumTrans = 0, sumRemain = 0;
+            const rows = rc.lines.map((ln, i) => {
+                const it = ln.item, r = ln.r;
+                const dev = appState.devices.find(d => d.code === it.code) || {};
+                sumOut += Number(it.qty || 0);
+                sumGood += Number(r.good || 0);
+                sumDmg += Number(r.dmg || 0);
+                sumTrans += Number(r.trans || 0);
+                sumRemain += Number(r.remain || 0);
+                return `<tr>
+                    <td class="${bd} p-1.5 text-center">${i + 1}</td>
+                    <td class="${bd} p-1.5 font-mono">${escReceipt(it.code)}</td>
+                    <td class="${bd} p-1.5"><strong>${escReceipt(dev.name || it.name)}</strong>${it.note ? `<div class="text-[10px] italic">Ghi chú xuất: ${escReceipt(it.note)}</div>` : ''}</td>
+                    <td class="${bd} p-1.5 text-center">${escReceipt(dev.unit || it.unit || '')}</td>
+                    <td class="${bd} p-1.5 text-right font-mono">${Number(it.qty || 0)}</td>
+                    <td class="${bd} p-1.5 text-right font-mono font-bold">${Number(r.good || 0)}</td>
+                    <td class="${bd} p-1.5 text-right font-mono">${Number(r.dmg || 0)}</td>
+                    <td class="${bd} p-1.5 text-right font-mono">${Number(r.trans || 0)}${r.trans > 0 && r.transTo ? `<div class="text-[9px]">→ ${escReceipt(r.transTo)}</div>` : ''}</td>
+                    <td class="${bd} p-1.5 text-right font-mono">${Number(r.remain || 0)}</td>
+                    <td class="${bd} p-1.5">${escReceipt(dev.location || '')}</td>
+                </tr>`;
+            }).join('');
+            const sign = (title, name) => `<div class="text-center"><div class="font-bold">${title}</div><div class="text-[10px] italic">(Ký, ghi rõ họ tên)</div><div class="h-16"></div><div class="font-semibold">${escReceipt(name || '')}</div></div>`;
+            const t = document.getElementById('pdfModalTitle');
+            if (t) t.textContent = `Phiếu nhập kho ${rc.no}`;
+            document.getElementById('printArea').innerHTML = `
+                <div class="flex justify-between items-start">
+                    <div>
+                        <img src="${SKM_LOGO}" alt="SKM LED" style="height:22px;width:auto;filter:brightness(0);">
+                    </div>
+                    <div class="text-right text-[11px]">
+                        <div>Số phiếu: <strong class="font-mono text-sm">${escReceipt(rc.no)}</strong></div>
+                        <div>Ngày lập: ${escReceipt(rc.at)}</div>
+                    </div>
+                </div>
+                <div class="text-center py-1">
+                    <h1 class="text-xl font-extrabold uppercase tracking-wide">PHIẾU NHẬP KHO</h1>
+                    <div class="text-[11px] italic">Nhập lại thiết bị từ show / sự kiện về kho</div>
+                </div>
+                <div class="grid grid-cols-2 gap-x-6 gap-y-1 text-[12px]">
+                    <div><strong>Tên show / Sự kiện:</strong> ${escReceipt(show.name)}</div>
+                    <div><strong>Khách hàng / Đối tác:</strong> ${escReceipt(show.client)}</div>
+                    <div><strong>Theo phiếu xuất kho:</strong> <span class="font-mono">${escReceipt(show.code)}</span></div>
+                    <div><strong>Ngày xuất kho:</strong> ${fmtDateVN(show.outDate)}</div>
+                    <div><strong>Ngày trả dự kiến:</strong> ${fmtDateVN(show.returnDate)}</div>
+                    <div><strong>Giờ nhập kho:</strong> ${escReceipt(rc.at)}</div>
+                    <div><strong>Người giao trả:</strong> ${escReceipt(show.receiver || '')}</div>
+                    <div><strong>Người nhập kho:</strong> ${escReceipt(rc.by)}</div>
+                </div>
+                <table class="w-full border-collapse ${bd} text-[11px]">
+                    <thead>
+                        <tr class="bg-slate-200">
+                            <th class="${bd} p-1.5 w-8">STT</th>
+                            <th class="${bd} p-1.5">Mã</th>
+                            <th class="${bd} p-1.5 text-left">Tên thiết bị</th>
+                            <th class="${bd} p-1.5">ĐVT</th>
+                            <th class="${bd} p-1.5">Đã xuất</th>
+                            <th class="${bd} p-1.5">Nhập kho (tốt)</th>
+                            <th class="${bd} p-1.5">Hỏng</th>
+                            <th class="${bd} p-1.5">Chuyển show</th>
+                            <th class="${bd} p-1.5">Còn thiếu</th>
+                            <th class="${bd} p-1.5 text-left">Vị trí kho</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}
+                        <tr class="bg-slate-100 font-bold">
+                            <td colspan="4" class="${bd} p-1.5 text-right">TỔNG CỘNG (${rc.lines.length} mã)</td>
+                            <td class="${bd} p-1.5 text-right font-mono">${sumOut}</td>
+                            <td class="${bd} p-1.5 text-right font-mono">${sumGood}</td>
+                            <td class="${bd} p-1.5 text-right font-mono">${sumDmg}</td>
+                            <td class="${bd} p-1.5 text-right font-mono">${sumTrans}</td>
+                            <td class="${bd} p-1.5 text-right font-mono">${sumRemain}</td>
+                            <td class="${bd} p-1.5"></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="text-[11px] italic">Thiết bị hỏng được chuyển sang danh sách chờ sửa chữa. Số "Còn thiếu" là số lượng chưa trả sau lần nhập kho này.</div>
+                <div class="grid grid-cols-3 gap-2 text-[12px] pt-2">
+                    ${sign('Người nhập kho', rc.by)}
+                    ${sign('Thủ kho (nhận)', '')}
+                    ${sign('Người giao trả', show.receiver)}
+                </div>
+                <div class="text-[10px] text-center pt-2">Liên 1: Lưu kho • Liên 2: Người giao trả • In lúc ${nowFormatted()}</div>`;
+            document.getElementById('pdfPreviewModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
         function renderExportCart() {
             renderRecentVouchers();
             const box = document.getElementById('exportCartBox');
@@ -3177,23 +3321,73 @@ function writeLogs_(ss, list) {
         // 9. NHẬP TRẢ SHOW (CHỐNG CỘNG TRÙNG) & BÁO HỎNG SỬA CHỮA
         // =========================================================================
         function switchImportSubTab(sub) {
-            const btnRet = document.getElementById('impSubBtn-return');
-            const btnRep = document.getElementById('impSubBtn-repairs');
-            const viewRet = document.getElementById('impSubView-return');
-            const viewRep = document.getElementById('impSubView-repairs');
-            if (sub === 'return') {
-                btnRet.className = 'py-2 rounded-xl bg-slate-800 text-emerald-400 text-xs font-bold transition';
-                btnRep.className = 'py-2 rounded-xl text-slate-400 text-xs font-bold transition';
-                viewRet.classList.remove('hidden');
-                viewRep.classList.add('hidden');
-                renderImportShowSelect();
-            } else {
-                btnRep.className = 'py-2 rounded-xl bg-slate-800 text-rose-400 text-xs font-bold transition';
-                btnRet.className = 'py-2 rounded-xl text-slate-400 text-xs font-bold transition';
-                viewRep.classList.remove('hidden');
-                viewRet.classList.add('hidden');
-                renderRepairTickets();
+            const subs = {
+                return: { btn: 'impSubBtn-return', view: 'impSubView-return', color: 'text-emerald-400' },
+                receipts: { btn: 'impSubBtn-receipts', view: 'impSubView-receipts', color: 'text-sky-400' },
+                repairs: { btn: 'impSubBtn-repairs', view: 'impSubView-repairs', color: 'text-rose-400' }
+            };
+            if (!subs[sub]) sub = 'return';
+            Object.keys(subs).forEach(k => {
+                const btn = document.getElementById(subs[k].btn);
+                const view = document.getElementById(subs[k].view);
+                if (btn) btn.className = k === sub
+                    ? `py-2 rounded-xl bg-slate-800 ${subs[k].color} text-[11px] leading-tight font-bold transition`
+                    : 'py-2 rounded-xl text-slate-400 text-[11px] leading-tight font-bold transition';
+                if (view) view.classList.toggle('hidden', k !== sub);
+            });
+            if (sub === 'return') renderImportShowSelect();
+            else if (sub === 'receipts') renderReceiptsList();
+            else renderRepairTickets();
+        }
+
+        // Danh sách mọi phiếu nhập kho đã lập (mới nhất lên đầu), có ô tìm kiếm và nút in lại
+        function renderReceiptsList() {
+            const box = document.getElementById('receiptsListBox');
+            if (!box) return;
+            const q = (document.getElementById('receiptSearchInput')?.value || '').trim().toLowerCase();
+            let list = [];
+            appState.showTickets.forEach(show => {
+                getShowReceipts(show).forEach(rc => list.push({ show, rc }));
+            });
+            const ts = rc => { const d = parseStampVN(rc.at); return d ? d.getTime() : 0; };
+            list.sort((a, b) => (ts(b.rc) - ts(a.rc)) || (b.rc.seq - a.rc.seq));
+            if (q) {
+                list = list.filter(({ show, rc }) =>
+                    [rc.no, show.code, show.name, show.client, rc.by].some(v => String(v || '').toLowerCase().includes(q)));
             }
+            if (list.length === 0) {
+                box.innerHTML = `<div class="text-center text-xs text-slate-400 bg-slate-900/80 border border-slate-800 rounded-2xl p-6">${q ? 'Không tìm thấy phiếu nhập kho phù hợp.' : 'Chưa có phiếu nhập kho nào. Phiếu được tạo mỗi lần bạn xác nhận thu hồi thiết bị về kho.'}</div>`;
+                return;
+            }
+            const LIMIT = 100;
+            box.innerHTML = list.slice(0, LIMIT).map(({ show, rc }) => {
+                let good = 0, dmg = 0, trans = 0, remain = 0;
+                rc.lines.forEach(({ r }) => {
+                    good += Number(r.good || 0); dmg += Number(r.dmg || 0);
+                    trans += Number(r.trans || 0); remain += Number(r.remain || 0);
+                });
+                return `<div class="bg-slate-850 border border-slate-800 rounded-2xl p-3 space-y-2 text-xs">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="font-mono font-bold text-sky-300">${escReceipt(rc.no)}</div>
+                            <div class="text-white font-semibold truncate">${escReceipt(show.name)}</div>
+                            <div class="text-[10px] text-slate-400 truncate">${escReceipt(show.code)} • ${escReceipt(show.client || '')}</div>
+                        </div>
+                        <div class="text-right shrink-0 text-[10px] text-slate-400">
+                            <div>${escReceipt(rc.at)}</div>
+                            <div>${escReceipt(rc.by)}</div>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                        <span class="px-2 py-0.5 rounded bg-slate-900 text-slate-300">${rc.lines.length} mã</span>
+                        <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Tốt ${good}</span>
+                        ${dmg > 0 ? `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">Hỏng ${dmg}</span>` : ''}
+                        ${trans > 0 ? `<span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">Chuyển ${trans}</span>` : ''}
+                        ${remain > 0 ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">Còn thiếu ${remain}</span>` : ''}
+                    </div>
+                    <button type="button" onclick="openReceiptVoucherPrint('${escReceipt(show.code)}', '${escReceipt(rc.no)}')" class="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold">Xem / In / Lưu PDF</button>
+                </div>`;
+            }).join('') + (list.length > LIMIT ? `<div class="text-center text-[10px] text-slate-500">Hiển thị ${LIMIT} phiếu mới nhất, dùng ô tìm kiếm để xem phiếu cũ hơn.</div>` : '');
         }
 
         function getShowReturnProgress(show) {
@@ -3522,6 +3716,12 @@ function writeLogs_(ss, list) {
                 const createdRepairs = [];
                 const transferTargets = {};
 
+                // Số phiếu nhập kho của lần thu hồi này (mỗi lần nhập về kho = 1 phiếu, đánh số tăng dần theo show)
+                let receiptSeq = 0;
+                (show.items || []).forEach(it => (it.receipts || []).forEach(r => { receiptSeq = Math.max(receiptSeq, Number(r.seq || 0)); }));
+                receiptSeq += 1;
+                const receiptNo = `PN-${String(show.code).replace(/^PX-/, '')}-${String(receiptSeq).padStart(2, '0')}`;
+
                 (show.items || []).forEach((item, idx) => {
                     let tx = appState.txDetails.find(t => t.showCode === show.code && t.deviceCode === item.code);
                     const alreadyReturned = tx
@@ -3538,6 +3738,14 @@ function writeLogs_(ss, list) {
                     totalDamagedCount += dmg;
 
                     item.returnedQty = alreadyReturned + good + dmg;
+                    if (good > 0 || dmg > 0 || trans > 0) {
+                        item.receipts = item.receipts || [];
+                        item.receipts.push({
+                            no: receiptNo, seq: receiptSeq, at: stamp,
+                            by: currentUser ? currentUser.name : '',
+                            good, dmg, trans, transTo: trans > 0 ? transTo : '', remain: miss
+                        });
+                    }
 
                     const dev = appState.devices.find(d => d.code === item.code);
                     let appliedInStockDelta = good;
@@ -3658,7 +3866,11 @@ function writeLogs_(ss, list) {
                 renderImportShowSelect();
                 renderDashboard();
                 // Tự động lưu phiếu in xuất kho lên Google Drive khi thu hồi về kho
-                autoUploadVoucherPdfToDrive(show.code);
+                Promise.resolve(autoUploadVoucherPdfToDrive(show.code))
+                    .finally(() => {
+                        openReceiptVoucherPrint(show.code, receiptNo);
+                        autoUploadReceiptPdfToDrive(show.code, receiptNo);
+                    });
             } finally {
                 importSubmitting = false;
             }
@@ -4731,6 +4943,7 @@ function writeLogs_(ss, list) {
                 <div class="grid grid-cols-2 gap-2 pt-1">
                     <button type="button" onclick="openExportVoucherPrint('${s.code}')" class="py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold">In phiếu xuất</button>
                     <button type="button" onclick="jumpToReturnShow('${s.code}')" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Nhập trả show</button>
+                    ${getShowReceipts(s).length > 0 ? `<button type="button" onclick="openReceiptVoucherPrint('${s.code}')" class="col-span-2 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">In phiếu nhập kho (${getShowReceipts(s).length})</button>` : ''}
                 </div>
             `, '');
             lucide.createIcons();
@@ -5266,24 +5479,7 @@ function writeLogs_(ss, list) {
             const safeName = title.replace(/[^A-Za-z0-9\-]+/g, '_').replace(/_+/g, '_');
             showToast('Đang tạo file PDF để lưu về máy...', 'info');
             try {
-                const { jsPDF } = window.jspdf;
-                const canvas = await html2canvas(area, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
-                const imgData = canvas.toDataURL('image/jpeg', 0.92);
-                const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-                const pageW = pdf.internal.pageSize.getWidth();
-                const pageH = pdf.internal.pageSize.getHeight();
-                const margin = 6;
-                const maxW = pageW - margin * 2;
-                const imgH = canvas.height * maxW / canvas.width;
-                let remaining = imgH, position = 0;
-                pdf.addImage(imgData, 'JPEG', margin, margin, maxW, imgH);
-                remaining -= (pageH - margin * 2);
-                while (remaining > 0) {
-                    position -= (pageH - margin * 2);
-                    pdf.addPage();
-                    pdf.addImage(imgData, 'JPEG', margin, position, maxW, imgH);
-                    remaining -= (pageH - margin * 2);
-                }
+                const pdf = await buildPdfFromPrintArea();
                 pdf.save(`${safeName}_${todayIso()}.pdf`);
                 playFeedbackSound('success');
                 showToast('Đã lưu file PDF về máy!', 'success');
@@ -5293,28 +5489,80 @@ function writeLogs_(ss, list) {
             }
         }
 
-        // Chụp vùng in hiện tại thành chuỗi PDF base64 (dùng chung cho tải về & upload Drive)
-        async function capturePrintAreaPdfBase64() {
+        // Dựng PDF từ vùng in theo ĐÚNG khổ A4 như khi bấm In:
+        // - dựng bản sao ngoài màn hình rộng 718px (= 190mm, lề 10mm) nên không phụ thuộc kích thước điện thoại,
+        // - ngắt trang ở ranh giới giữa các dòng / khối, không cắt ngang chữ hay dòng bảng.
+        async function buildPdfFromPrintArea() {
             const area = document.getElementById('printArea');
             if (!area || !area.innerHTML.trim()) throw new Error('Chưa có phiếu để xuất PDF.');
             const { jsPDF } = window.jspdf;
-            const canvas = await html2canvas(area, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
-            const imgData = canvas.toDataURL('image/jpeg', 0.92);
-            const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-            const pageW = pdf.internal.pageSize.getWidth();
-            const pageH = pdf.internal.pageSize.getHeight();
-            const margin = 6;
-            const maxW = pageW - margin * 2;
-            const imgH = canvas.height * maxW / canvas.width;
-            let remaining = imgH, position = 0;
-            pdf.addImage(imgData, 'JPEG', margin, margin, maxW, imgH);
-            remaining -= (pageH - margin * 2);
-            while (remaining > 0) {
-                position -= (pageH - margin * 2);
-                pdf.addPage();
-                pdf.addImage(imgData, 'JPEG', margin, position, maxW, imgH);
-                remaining -= (pageH - margin * 2);
+            const W = 718;                       // px, tương ứng 190mm ở 96dpi
+            const SCALE = 2;
+            const MARGIN = 10;                   // mm
+            const host = document.createElement('div');
+            host.style.cssText = 'position:absolute;left:-10000px;top:0;background:#fff;color:#000;z-index:-1;';
+            const clone = document.createElement('div');
+            clone.className = area.className;
+            clone.style.cssText = `width:${W}px;box-sizing:border-box;padding:0;background:#fff;color:#000;`;
+            clone.innerHTML = area.innerHTML;
+            host.appendChild(clone);
+            document.body.appendChild(host);
+            try {
+                await Promise.all(Array.from(clone.querySelectorAll('img')).map(im =>
+                    im.complete ? null : new Promise(r => { im.onload = im.onerror = r; })));
+                if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (_) {} }
+
+                const canvas = await html2canvas(clone, {
+                    scale: SCALE, backgroundColor: '#ffffff', useCORS: true,
+                    width: W, windowWidth: W, scrollX: 0, scrollY: 0
+                });
+
+                const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                const pageW = pdf.internal.pageSize.getWidth();
+                const pageH = pdf.internal.pageSize.getHeight();
+                const contentW = pageW - MARGIN * 2;                 // 190mm
+                const mmPerPx = contentW / W;
+                const pagePx = Math.floor((pageH - MARGIN * 2) / mmPerPx);   // chiều cao nội dung / trang (px)
+                const totalPx = Math.round(canvas.height / SCALE);
+
+                // Các vị trí được phép ngắt trang: đáy mỗi dòng bảng và đáy mỗi khối cấp 1
+                const top0 = clone.getBoundingClientRect().top;
+                const breaks = new Set();
+                clone.querySelectorAll('tr').forEach(tr => breaks.add(Math.round(tr.getBoundingClientRect().bottom - top0)));
+                Array.from(clone.children).forEach(ch => breaks.add(Math.round(ch.getBoundingClientRect().bottom - top0)));
+                const cand = Array.from(breaks).filter(y => y > 0 && y < totalPx).sort((x, y) => x - y);
+
+                let y0 = 0, first = true;
+                while (y0 < totalPx - 1) {
+                    let y1 = y0 + pagePx;
+                    if (y1 >= totalPx) {
+                        y1 = totalPx;
+                    } else {
+                        let best = -1;
+                        for (const c of cand) { if (c > y0 + 40 && c <= y1) best = c; else if (c > y1) break; }
+                        if (best > 0) y1 = best;
+                    }
+                    const sliceH = Math.max(1, Math.round((y1 - y0) * SCALE));
+                    const sc = document.createElement('canvas');
+                    sc.width = canvas.width; sc.height = sliceH;
+                    const ctx = sc.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, sc.width, sc.height);
+                    ctx.drawImage(canvas, 0, Math.round(y0 * SCALE), canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+                    if (!first) pdf.addPage();
+                    pdf.addImage(sc.toDataURL('image/jpeg', 0.92), 'JPEG', MARGIN, MARGIN, contentW, (y1 - y0) * mmPerPx);
+                    first = false;
+                    y0 = y1;
+                }
+                return pdf;
+            } finally {
+                host.remove();
             }
+        }
+
+        // Chụp vùng in hiện tại thành chuỗi PDF base64 (dùng chung cho tải về & upload Drive)
+        async function capturePrintAreaPdfBase64() {
+            const pdf = await buildPdfFromPrintArea();
             return pdf.output('datauristring').split(',')[1] || '';
         }
 
@@ -5368,6 +5616,43 @@ function writeLogs_(ss, list) {
                 }
             } catch (_) {
                 showToast('Không lưu được phiếu xuất lên Drive (sẽ thử lại ở lần thu hồi sau).', 'warning');
+            }
+        }
+
+        // Tự động lưu phiếu nhập kho lên Google Drive (thư mục SKMLED_PHIEU, cùng chỗ với phiếu xuất).
+        // Gọi ngay sau openReceiptVoucherPrint: phiếu đang nằm trong vùng in nên chụp thẳng từ đó.
+        async function autoUploadReceiptPdfToDrive(showCode, receiptNo) {
+            try {
+                const show = appState.showTickets.find(s => s.code === showCode);
+                if (!show) return;
+                const url = (appState.gasUrl || '').trim();
+                if (!isOnline || !url || !authToken) return;
+                if (!window.jspdf || typeof html2canvas === 'undefined') return;
+
+                showToast(`Đang tạo PDF phiếu nhập kho ${receiptNo} để lưu Drive...`, 'info');
+                const b64 = await capturePrintAreaPdfBase64();
+                if (!b64) return;
+                const safeNo = String(receiptNo).replace(/[^A-Za-z0-9\-]+/g, '_');
+                const res = await fetch(url, {
+                    method: 'POST', redirect: 'follow',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'uploadVoucherPdf', token: authToken,
+                        name: `Phieu_nhap_${safeNo}_${todayIso().replaceAll('-', '')}_${String(Date.now()).slice(-4)}`,
+                        voucherCode: receiptNo, voucherType: 'nhap', voucherName: show.name || '',
+                        data: b64
+                    })
+                });
+                const j = JSON.parse(await res.text());
+                if (j.authError) authToken = '';
+                if (j.ok && j.url) {
+                    playFeedbackSound('success');
+                    showToast(`Đã lưu phiếu nhập kho ${receiptNo} lên Google Drive.`, 'success');
+                } else if (j.ok === false) {
+                    showToast(`Không lưu được phiếu nhập kho lên Drive: ${j.error || 'lỗi không rõ'}.`, 'warning');
+                }
+            } catch (_) {
+                showToast('Không lưu được phiếu nhập kho lên Drive. Bạn có thể bấm Lưu PDF để tải về.', 'warning');
             }
         }
 
