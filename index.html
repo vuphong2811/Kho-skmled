@@ -74,7 +74,8 @@
             #pdfPreviewModal { position: static !important; background: #fff !important; padding: 0 !important; overflow: visible !important; }
             #pdfPreviewModal > div { box-shadow: none !important; max-width: none !important; border-radius: 0 !important; }
             /* Khung in chuẩn: lề 10mm, nội dung luôn nằm trong khổ giấy A4 (dọc hoặc ngang tùy hộp thoại in) */
-            #printArea { width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; overflow: visible !important; overflow-wrap: anywhere; word-break: break-word; }
+            #printArea { width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; overflow: visible !important; overflow-wrap: break-word; }
+            #printArea td.font-mono, #printArea td.text-center { white-space: nowrap; }
             #printArea * { box-sizing: border-box; }
             #printArea table { width: 100% !important; max-width: 100% !important; table-layout: auto; }
             #printArea img { max-width: 100% !important; }
@@ -87,7 +88,8 @@
         @page landscapePage { size: A4 landscape; margin: 10mm; }
         #printArea.print-portrait { page: portraitPage; }
         #printArea.print-landscape { page: landscapePage; }
-        .pdf-fit { overflow-wrap: anywhere; word-break: break-word; }
+        .pdf-fit { overflow-wrap: break-word; }
+        .pdf-fit td.font-mono, .pdf-fit td.text-center { white-space: nowrap; }
         .pdf-fit * { box-sizing: border-box; }
         .pdf-fit table { width: 100%; table-layout: auto; }
         .pdf-fit img { max-width: 100%; }
@@ -591,7 +593,7 @@
                             </label>
                             <div class="grid grid-cols-3 gap-2">
                                 <button type="button" onclick="tuResetForm()" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">Làm mới</button>
-                                <button type="button" onclick="tuCreateSlip()" class="col-span-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">Tạo phiếu / In / Lưu PDF</button>
+                                <button type="button" id="tuCreateBtn" onclick="tuCreateSlip()" class="col-span-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">Tạo phiếu / In / Lưu PDF</button>
                             </div>
                         </div>
 
@@ -629,8 +631,8 @@
                                 <span>Tự lưu PDF lên Google Drive khi tạo bảng hoàn ứng</span>
                             </label>
                             <div class="grid grid-cols-2 gap-2">
-                                <button type="button" onclick="tuSaveRefund(false)" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold">Chỉ lưu</button>
-                                <button type="button" onclick="tuSaveRefund(true)" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">Lưu &amp; In / PDF</button>
+                                <button type="button" id="tuRfSaveBtn" onclick="tuSaveRefund(false)" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold">Chỉ lưu</button>
+                                <button type="button" id="tuRfPrintBtn" onclick="tuSaveRefund(true)" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">Lưu &amp; In / PDF</button>
                             </div>
                       </div>
                     </div>
@@ -1010,6 +1012,33 @@ const OP_ALLOWED_ = {
   DELETE_SHOW: ['manager']
 };
 
+function samePerson_(a, b) {
+  const n = function (v) { return String(v || '').normalize('NFC').split(' ').filter(String).join(' ').toLowerCase(); };
+  return !!n(a) && n(a) === n(b);
+}
+
+// Người lập phiếu được sửa CHÍNH phiếu xuất của mình (đối chiếu cột "Người phụ trách" trên Sheets)
+function isOwnShowEdit_(ss, tk, op) {
+  if (!op || op.type !== 'EDIT_SHOW') return false;
+  const p = op.payload || {};
+  if (!p.show || !p.show.code || p.deleteShow || p.upsertDevice || (p.repairs || []).length || (p.auditRecords || []).length) return false;
+  const code = String(p.show.code).trim();
+  if ((p.txDetails || []).some(t => String(t.showCode).trim() !== code)) return false;
+  const sh = ss.getSheetByName(SHEET_NAMES.SHOWS);
+  if (!sh || sh.getLastRow() < 2) return false;
+  const data = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
+  const col = data[0].map(h => String(h || '').trim()).indexOf('Người phụ trách');
+  if (col < 0) return false;
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][1]).trim() === code) {
+      if (!samePerson_(data[i][col], tk.name)) return false;
+      p.show.manager = data[i][col];   // không cho đổi người lập phiếu
+      return true;
+    }
+  }
+  return false;
+}
+
 function opAllowed_(role, op) {
   const rk = roleKey_(role);
   const allowed = OP_ALLOWED_[op.type];
@@ -1262,11 +1291,30 @@ function advanceSync_(ss, tk, incoming) {
   const last = sh.getLastRow();
   const rows = last > 1 ? sh.getRange(2, 1, last - 1, nCol).getValues() : [];
   const index = {};
-  rows.forEach(function (r, i) { index[String(r[0])] = { row: i + 2, ts: Number(r[10]) || 0 }; });
+  rows.forEach(function (r, i) {
+    let data = null;
+    try { data = JSON.parse(r[12]); } catch (e) {}
+    index[String(r[0])] = { row: i + 2, ts: Number(r[10]) || 0, data: data };
+  });
+  const isMgr = roleKey_(tk.role) === 'manager';
   const nowStr = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm');
   incoming.forEach(function (s) {
     if (!s || !s.no) return;
-    const ts = Number(s.ts) || 0;
+    let ts = Number(s.ts) || 0;
+    // Phân quyền: chỉ Quản lý được xóa; chỉ người lập phiếu được thêm / sửa hoàn ứng
+    const found = index[String(s.no)];
+    if (found && found.data) {
+      const old = found.data;
+      const isOwner = old.createdById ? old.createdById === tk.id : samePerson_(old.createdBy, tk.name);
+      const delDenied = !isMgr && !!s.deleted !== !!old.deleted;
+      const refundDenied = !isOwner && JSON.stringify(s.refund || null) !== JSON.stringify(old.refund || null);
+      if (delDenied || refundDenied) {
+        // Giữ bản gốc và đẩy mốc thời gian lên để thiết bị gửi sai nhận lại đúng dữ liệu
+        ts = Math.max(ts, found.ts) + 1;
+        s = JSON.parse(JSON.stringify(old));
+        s.ts = ts;
+      }
+    }
     const total = Number(s.total || 0);
     const hasRefund = !!(s.refund && s.refund.rows);
     const spent = hasRefund ? Number(s.refund.total || 0) : '';
@@ -1274,10 +1322,10 @@ function advanceSync_(ss, tk, incoming) {
     const line = [safeCell_(s.no), safeCell_(s.date), safeCell_(s.name), safeCell_(s.show), total, spent, hasRefund ? total - spent : '', status, safeCell_(s.createdBy), nowStr, ts, s.deleted ? 'x' : '', JSON.stringify(s)];
     const ex = index[String(s.no)];
     if (ex) {
-      if (ts >= ex.ts) { sh.getRange(ex.row, 1, 1, nCol).setValues([line]); ex.ts = ts; }
+      if (ts >= ex.ts) { sh.getRange(ex.row, 1, 1, nCol).setValues([line]); ex.ts = ts; ex.data = s; }
     } else {
       sh.appendRow(line);
-      index[String(s.no)] = { row: sh.getLastRow(), ts: ts };
+      index[String(s.no)] = { row: sh.getLastRow(), ts: ts, data: s };
     }
   });
   const last2 = sh.getLastRow();
@@ -1431,7 +1479,7 @@ function doPost(e) {
 
       payload.ops.forEach(op => {
         if (!op || !op.opId) return;
-        if (!opAllowed_(tk.role, op)) { ackIds.push(op.opId); return; }
+        if (!opAllowed_(tk.role, op) && !isOwnShowEdit_(ss, tk, op)) { ackIds.push(op.opId); return; }
         ackIds.push(op.opId);
         // Bỏ qua nếu opId này đã được xử lý trước đó (chống lặp khi rớt mạng)
         if (processedSet.has(op.opId)) return;
@@ -2155,6 +2203,15 @@ function writeLogs_(ss, list) {
         function denyToast(msg) {
             showToast(msg || 'Chức vụ của bạn không có quyền thực hiện thao tác này!', 'error');
             playFeedbackSound('error');
+        }
+
+        // Người lập phiếu (so theo tên đăng nhập ghi ở "Người lập phiếu")
+        function samePerson(a, b) {
+            const n = v => String(v || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+            return !!n(a) && n(a) === n(b);
+        }
+        function canEditVoucher(show) {
+            return can('editVoucher') || (!!currentUser && !!show && samePerson(show.manager, currentUser.name));
         }
 
         function isManagerRole() {
@@ -2931,9 +2988,9 @@ function writeLogs_(ss, list) {
         }
 
         function openEditVoucher(code) {
-            if (!can('editVoucher')) return denyToast('Chỉ Quản lý hoặc Thủ kho mới được sửa phiếu xuất kho!');
             const show = appState.showTickets.find(s => s.code === code);
             if (!show) return;
+            if (!canEditVoucher(show)) return denyToast('Chỉ Quản lý, Thủ kho hoặc người lập phiếu này mới được sửa!');
             if (!['Đang đi show', 'Trả thiếu / Còn nợ đồ'].includes(show.status)) return denyToast('Phiếu đã trả đủ hoặc đã đóng, không thể sửa.');
             editVoucherDraft = {
                 code,
@@ -3022,10 +3079,10 @@ function writeLogs_(ss, list) {
         }
 
         function saveEditVoucher() {
-            if (!can('editVoucher')) return denyToast('Chỉ Quản lý hoặc Thủ kho mới được sửa phiếu xuất kho!');
             const draft = editVoucherDraft;
             const show = draft && appState.showTickets.find(s => s.code === draft.code);
             if (!show) return;
+            if (!canEditVoucher(show)) return denyToast('Chỉ Quản lý, Thủ kho hoặc người lập phiếu này mới được sửa!');
             if (!['Đang đi show', 'Trả thiếu / Còn nợ đồ'].includes(show.status)) return denyToast('Phiếu đã trả đủ hoặc đã đóng, không thể sửa.');
             const v = id => (document.getElementById(id)?.value || '').trim();
             const name = v('evName'), client = v('evClient');
@@ -3179,7 +3236,7 @@ function writeLogs_(ss, list) {
                             </div>
                             <div class="flex flex-wrap items-center justify-end gap-1 shrink-0">
                                 <button type="button" onclick="openExportVoucherPrint('${sh.code}')" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white font-bold">In phiếu</button>
-                                ${can('editVoucher') ? `<button type="button" onclick="openEditVoucher('${sh.code}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-amber-500/40 text-amber-300 font-bold">Sửa</button>` : ''}
+                                ${canEditVoucher(sh) ? `<button type="button" onclick="openEditVoucher('${sh.code}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-amber-500/40 text-amber-300 font-bold">Sửa</button>` : ''}
                                 ${can('deleteVoucher') ? `<button type="button" onclick="deleteVoucher('${sh.code}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-rose-500/40 text-rose-300 font-bold">Xóa</button>` : ''}
                             </div>
                         </div>`).join('')}
@@ -4938,6 +4995,25 @@ function writeLogs_(ss, list) {
 
         // ---- Kho lưu phiếu trên máy + đồng bộ Google Sheets (sheet TAM_UNG) giữa các thiết bị ----
         let tuSyncing = false;
+        let tuCreating = false;
+        const tuUploading = new Set();
+        function isSlipOwner(x) {
+            if (!currentUser || !x) return false;
+            return x.createdById ? x.createdById === currentUser.id : samePerson(x.createdBy, currentUser.name);
+        }
+        // "Dấu vân tay" nội dung phiếu, dùng để nhận ra phiếu bị bấm tạo lặp
+        function tuSlipSig(x) {
+            return JSON.stringify([x.name, x.phone, x.title, x.to, x.show, x.place, x.from, x.toDate, x.due, x.method, x.acc, x.bank, x.owner,
+                (x.items || []).filter(i => i.cat || i.desc || tuLineAmount(i) > 0).map(i => [i.cat, i.desc, i.unit, Number(i.qty) || 0, Number(i.price) || 0, i.note])]);
+        }
+        function tuSetBusy(ids, busy, label) {
+            ids.forEach(id => {
+                const b = document.getElementById(id);
+                if (!b) return;
+                if (busy) { if (!b.dataset.label) b.dataset.label = b.textContent; b.disabled = true; b.classList.add('opacity-50'); if (label) b.textContent = label; }
+                else { b.disabled = false; b.classList.remove('opacity-50'); if (b.dataset.label) { b.textContent = b.dataset.label; delete b.dataset.label; } }
+            });
+        }
         function tuActiveSlips() {
             return (tuLoadStore().slips || []).filter(x => x && !x.deleted).sort((a, b) => (b.ts || 0) - (a.ts || 0));
         }
@@ -4950,6 +5026,7 @@ function writeLogs_(ss, list) {
             st.slips = Array.isArray(st.slips) ? st.slips : [];
             slip.ts = Date.now();
             slip.dirty = true;
+            slip.dirtyBy = currentUser ? currentUser.id : '';
             const i = st.slips.findIndex(x => x.no === slip.no);
             if (i >= 0) st.slips[i] = slip; else st.slips.unshift(slip);
             st.slips.sort((a, b) => (b.ts || 0) - (a.ts || 0));
@@ -4968,13 +5045,13 @@ function writeLogs_(ss, list) {
             tuSyncing = true;
             try {
                 const before = tuLoadStore().slips || [];
-                const dirty = before.filter(x => x && x.dirty !== false);
+                const dirty = before.filter(x => x && x.dirty !== false && (!x.dirtyBy || (currentUser && (x.dirtyBy === currentUser.id || isManagerRole()))));
                 const sent = {};
                 dirty.forEach(x => { sent[x.no] = x.ts || 0; });
                 const res = await fetch(url, {
                     method: 'POST', redirect: 'follow',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'advanceSync', token: authToken, slips: dirty.map(x => { const c = { ...x }; delete c.dirty; return c; }) })
+                    body: JSON.stringify({ action: 'advanceSync', token: authToken, slips: dirty.map(x => { const c = { ...x }; delete c.dirty; delete c.dirtyBy; return c; }) })
                 });
                 const j = JSON.parse(await res.text());
                 if (j.authError) { authToken = ''; throw new Error('Phiên đăng nhập hết hạn.'); }
@@ -5024,8 +5101,21 @@ function writeLogs_(ss, list) {
             if (!d.show) { showToast('Vui lòng nhập Tên chương trình / Show!', 'error'); return; }
             if (!d.items.some(it => tuLineAmount(it) > 0)) { showToast('Chưa có khoản chi nào có thành tiền. Hãy nhập SL và đơn giá!', 'error'); return; }
 
+            if (tuCreating) return;   // đang tạo -> bỏ qua các lần bấm tiếp theo
+            tuCreating = true;
+            tuSetBusy(['tuCreateBtn'], true, 'Đang tạo phiếu...');
+            try {
             // Kéo phiếu mới nhất từ các máy khác trước để số phiếu không bị trùng
             await tuSync(true);
+
+            // Nội dung giống hệt phiếu mình vừa tạo (trong 10 phút) -> mở lại phiếu cũ, không tạo thêm
+            const sig = tuSlipSig(d);
+            const dup = tuActiveSlips().find(x => isSlipOwner(x) && tuSlipSig(x) === sig && Date.now() - (x.createdTs || x.ts || 0) < 10 * 60 * 1000);
+            if (dup) {
+                showToast(`Phiếu này đã được tạo rồi (${dup.no}). Mở lại phiếu cũ, không tạo thêm.`, 'warning');
+                tuOpenSlipPrint(dup);
+                return;
+            }
 
             const st = tuLoadStore();
             st.profile = { to: d.to, name: d.name, phone: d.phone, title: d.title, method: d.method, acc: d.acc, bank: d.bank, owner: d.owner };
@@ -5036,6 +5126,8 @@ function writeLogs_(ss, list) {
             d.no = `TU-SHOW-${ymd}-${String(seq).padStart(2, '0')}`;
             d.createdAt = nowFormatted();
             d.createdBy = currentUser ? currentUser.name : '';
+            d.createdById = currentUser ? currentUser.id : '';
+            d.createdTs = Date.now();
             d.date = todayIso();
             d.total = tuTotalAmount();
             tuUpsertSlip(d);
@@ -5046,6 +5138,10 @@ function writeLogs_(ss, list) {
             playFeedbackSound('success');
             if (document.getElementById('tuAutoDrive')?.checked) autoUploadAdvancePdfToDrive(d, 'tamung');
             tuSync(true);
+            } finally {
+                tuCreating = false;
+                tuSetBusy(['tuCreateBtn'], false);
+            }
         }
 
         function tuRenderSlipList() {
@@ -5071,10 +5167,12 @@ function writeLogs_(ss, list) {
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${rf ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${rf ? 'Đã hoàn ứng' : 'Chưa hoàn ứng'}</span>
                     </div>
                     ${rf ? `<div class="text-[10px] text-slate-400">Thực chi ${tuMoney(rf.total)} đ • Chênh lệch <span class="font-mono ${diff === 0 ? 'text-slate-300' : (diff > 0 ? 'text-amber-300' : 'text-sky-300')}">${tuMoney(diff)}</span> đ • ${escReceipt(rf.conclusion || '')}</div>` : ''}
-                    <div class="grid grid-cols-3 gap-1.5">
-                        <button type="button" onclick="tuReopenSlip('${escReceipt(x.no)}')" class="py-1.5 rounded-lg bg-sky-600 text-white font-bold">Xem tạm ứng</button>
-                        <button type="button" onclick="tuOpenRefund('${escReceipt(x.no)}')" class="py-1.5 rounded-lg bg-emerald-600 text-white font-bold">${rf ? 'Sửa hoàn ứng' : 'Hoàn ứng'}</button>
-                        <button type="button" onclick="tuDeleteSlip('${escReceipt(x.no)}')" class="py-1.5 rounded-lg bg-rose-500/15 text-rose-300 font-bold">Xóa</button>
+                    <div class="flex gap-1.5">
+                        <button type="button" onclick="tuReopenSlip('${escReceipt(x.no)}')" class="flex-1 py-1.5 rounded-lg bg-sky-600 text-white font-bold">Xem tạm ứng</button>
+                        ${isSlipOwner(x)
+                            ? `<button type="button" onclick="tuOpenRefund('${escReceipt(x.no)}')" class="flex-1 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">${rf ? 'Sửa hoàn ứng' : 'Hoàn ứng'}</button>`
+                            : (rf ? `<button type="button" onclick="tuViewRefund('${escReceipt(x.no)}')" class="flex-1 py-1.5 rounded-lg bg-slate-800 border border-emerald-500/40 text-emerald-300 font-bold">Xem hoàn ứng</button>` : '')}
+                        ${isManagerRole() ? `<button type="button" onclick="tuDeleteSlip('${escReceipt(x.no)}')" class="flex-1 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 font-bold">Xóa</button>` : ''}
                     </div>
                 </div>`;
             }).join('');
@@ -5085,7 +5183,13 @@ function writeLogs_(ss, list) {
             if (x) tuOpenSlipPrint(x);
         }
 
+        function tuViewRefund(no) {
+            const x = tuFindSlip(no);
+            if (x && x.refund) tuOpenRefundPrint(x);
+        }
+
         function tuDeleteSlip(no) {
+            if (!isManagerRole()) return denyToast('Chỉ Quản lý mới được xóa phiếu tạm ứng / hoàn ứng!');
             const x = tuFindSlip(no);
             if (!x) return;
             if (!confirm(`Xóa phiếu tạm ứng ${x.no} (và bảng hoàn ứng nếu có)?\nPhiếu sẽ biến mất trên mọi thiết bị đã đồng bộ. File PDF đã lưu trên Google Drive không bị xóa.`)) return;
@@ -5110,6 +5214,7 @@ function writeLogs_(ss, list) {
         function tuOpenRefund(no) {
             const slip = tuFindSlip(no);
             if (!slip) return;
+            if (!isSlipOwner(slip)) return denyToast('Chỉ người lập phiếu tạm ứng này mới được hoàn ứng!');
             tuRfNo = no;
             const rf = slip.refund && slip.refund.rows ? slip.refund : null;
             tuRfRows = rf ? rf.rows.map(r => ({ ...tuRfBlank(), ...r, imgs: (r.imgs || []).map(x => ({ ...x })) })) : Array.from({ length: 6 }, tuRfBlank);
@@ -5339,14 +5444,17 @@ function writeLogs_(ss, list) {
             if (tuRfSaving) return;
             const slip = tuFindSlip(tuRfNo);
             if (!slip) return;
+            if (!isSlipOwner(slip)) return denyToast('Chỉ người lập phiếu tạm ứng này mới được hoàn ứng!');
             const date = document.getElementById('tuRfDate').value || todayIso();
             const rows = tuRfRows.filter(r => r.cat || r.content || r.doc || Number(r.amount) > 0 || r.date || (r.imgs || []).length);
             if (!rows.some(r => Number(r.amount) > 0)) { showToast('Chưa có khoản chi thực tế nào có số tiền!', 'error'); return; }
             tuRfSaving = true;
+            tuSetBusy(['tuRfSaveBtn', 'tuRfPrintBtn'], true, 'Đang lưu...');
             try {
                 if (!(await tuRfUploadPending())) return;
                 const { A, B, diff } = tuRfSums();
-                slip.refund = {
+                const prevRefund = slip.refund;
+                const next = {
                     date,
                     rows: rows.map(r => ({
                         ...r, amount: Number(r.amount) || 0,
@@ -5355,8 +5463,12 @@ function writeLogs_(ss, list) {
                     total: A, advance: B, diff, conclusion: tuRfConclusion(diff),
                     by: currentUser ? currentUser.name : '', at: nowFormatted()
                 };
+                const sameAsBefore = prevRefund && JSON.stringify([prevRefund.date, prevRefund.rows]) === JSON.stringify([next.date, next.rows]);
+                if (!sameAsBefore) {
+                slip.refund = next;
                 tuUpsertSlip(slip);
                 try { addAuditLog('HOÀN ỨNG SHOW', slip.no, `Hoàn ứng show "${slip.show}": thực chi ${tuMoney(A)}đ / tạm ứng ${tuMoney(B)}đ (${tuRfConclusion(diff)}).`); saveStateToStorage(); } catch (_) {}
+                }
                 tuRenderSlipList();
                 playFeedbackSound('success');
                 if (andPrint) {
@@ -5368,6 +5480,7 @@ function writeLogs_(ss, list) {
                 tuSync(true);
             } finally {
                 tuRfSaving = false;
+                tuSetBusy(['tuRfSaveBtn', 'tuRfPrintBtn'], false);
             }
         }
 
@@ -5551,6 +5664,11 @@ function writeLogs_(ss, list) {
         // Lưu PDF giấy tạm ứng / bảng hoàn ứng lên Google Drive (cùng thư mục SKMLED_PHIEU)
         async function autoUploadAdvancePdfToDrive(d, kind = 'tamung') {
             const label = kind === 'hoanung' ? 'bảng hoàn ứng' : 'giấy tạm ứng';
+            const upKey = `${kind}:${d.no}`;
+            const upSig = kind === 'hoanung' ? JSON.stringify([d.refund && d.refund.date, d.refund && d.refund.rows]) : tuSlipSig(d);
+            if (tuUploading.has(upKey)) return;
+            if ((tuLoadStore().driveSig || {})[upKey] === upSig) { showToast(`Bản PDF ${label} này đã có trên Google Drive, không lưu thêm.`, 'info'); return; }
+            tuUploading.add(upKey);
             try {
                 const url = (appState.gasUrl || '').trim();
                 if (!isOnline || !url || !authToken) { showToast('Chưa kết nối Google nên chưa lưu Drive. Bạn có thể bấm Lưu PDF để tải về.', 'warning'); return; }
@@ -5573,11 +5691,17 @@ function writeLogs_(ss, list) {
                 if (j.ok && j.url) {
                     playFeedbackSound('success');
                     showToast(`Đã lưu ${label} ${d.no} lên Google Drive.`, 'success');
+                    const st = tuLoadStore();
+                    st.driveSig = st.driveSig || {};
+                    st.driveSig[upKey] = upSig;
+                    tuSaveStore(st);
                 } else if (j.ok === false) {
                     showToast(`Không lưu được lên Drive: ${j.error || 'lỗi không rõ'}.`, 'warning');
                 }
             } catch (_) {
                 showToast(`Không lưu được ${label} lên Drive. Bạn có thể bấm Lưu PDF để tải về.`, 'warning');
+            } finally {
+                tuUploading.delete(upKey);
             }
         }
 
@@ -6605,6 +6729,15 @@ function writeLogs_(ss, list) {
         // Dựng PDF từ vùng in theo ĐÚNG khổ A4 như khi bấm In:
         // - dựng bản sao ngoài màn hình rộng 718px (= 190mm, lề 10mm) nên không phụ thuộc kích thước điện thoại,
         // - ngắt trang ở ranh giới giữa các dòng / khối, không cắt ngang chữ hay dòng bảng.
+        // Ô số liệu (số, tiền) và ô ngắn một từ (ĐVT, mã, STT) luôn giữ trên MỘT dòng, không bị bẻ đôi
+        function keepCellsOnOneLine(root) {
+            root.querySelectorAll('td').forEach(td => {
+                const t = (td.textContent || '').trim();
+                if (!t) return;
+                if (/^[\d.,\s\-–+%/:]+$/.test(t) || /^\S{1,12}$/.test(t)) td.style.whiteSpace = 'nowrap';
+            });
+        }
+
         // Phiếu có bảng từ 9 cột trở lên, hoặc nội dung rộng hơn khung dọc => khổ ngang
         function detectDocOrientation(el, W) {
             let maxCols = 0;
@@ -6629,6 +6762,7 @@ function writeLogs_(ss, list) {
             clone.innerHTML = area.innerHTML;
             host.appendChild(clone);
             document.body.appendChild(host);
+            keepCellsOnOneLine(clone);
             try { return detectDocOrientation(clone, 718); } finally { host.remove(); }
         }
 
@@ -6636,6 +6770,7 @@ function writeLogs_(ss, list) {
         window.addEventListener('beforeprint', () => {
             const area = document.getElementById('printArea');
             if (!area) return;
+            keepCellsOnOneLine(area);
             area.classList.remove('print-landscape', 'print-portrait');
             area.classList.add(getPrintOrientation() === 'landscape' ? 'print-landscape' : 'print-portrait');
         });
@@ -6651,7 +6786,7 @@ function writeLogs_(ss, list) {
             const host = document.createElement('div');
             host.style.cssText = 'position:absolute;left:-10000px;top:0;background:#fff;color:#000;z-index:-1;';
             const fitStyle = document.createElement('style');
-            fitStyle.textContent = '.pdf-fit{overflow-wrap:anywhere;word-break:break-word}.pdf-fit *{box-sizing:border-box}.pdf-fit table{width:100%;table-layout:auto}.pdf-fit img{max-width:100%}';
+            fitStyle.textContent = '.pdf-fit{overflow-wrap:break-word}.pdf-fit td.font-mono,.pdf-fit td.text-center{white-space:nowrap}.pdf-fit *{box-sizing:border-box}.pdf-fit table{width:100%;table-layout:auto}.pdf-fit img{max-width:100%}';
             host.appendChild(fitStyle);
             const clone = document.createElement('div');
             clone.className = area.className + ' pdf-fit';
@@ -6659,6 +6794,7 @@ function writeLogs_(ss, list) {
             clone.innerHTML = area.innerHTML;
             host.appendChild(clone);
             document.body.appendChild(host);
+            keepCellsOnOneLine(clone);
             try {
                 await Promise.all(Array.from(clone.querySelectorAll('img')).map(im =>
                     im.complete ? null : new Promise(r => { im.onload = im.onerror = r; })));
