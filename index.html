@@ -3244,10 +3244,22 @@ function writeLogs_(ss, list) {
             lucide.createIcons();
         }
 
+        // Sắp xếp danh sách theo vị trí kho (A→Z), cùng vị trí thì theo mã thiết bị; chưa có vị trí xếp cuối.
+        // Trả về bản sao để thứ tự dữ liệu gốc của phiếu không đổi.
+        function sortByWarehouseZone(list) {
+            const loc = it => String((appState.devices.find(d => d.code === it.code) || {}).location || '').trim();
+            const cmp = (a, b) => String(a).localeCompare(String(b), 'vi', { numeric: true, sensitivity: 'base' });
+            return (list || []).slice().sort((a, b) => {
+                const la = loc(a), lb = loc(b);
+                if (!la !== !lb) return la ? -1 : 1;
+                return cmp(la, lb) || cmp(a.code, b.code);
+            });
+        }
+
         function openExportVoucherPrint(showCode) {
             const show = appState.showTickets.find(s => s.code === showCode);
             if (!show) return;
-            const items = show.items || [];
+            const items = sortByWarehouseZone(show.items || []);
             const totalQty = items.reduce((sum, it) => sum + Number(it.qty || 0), 0);
             const bd = 'border border-black';
             const rows = items.map((it, i) => {
